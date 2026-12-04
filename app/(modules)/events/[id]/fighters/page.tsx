@@ -317,7 +317,13 @@ export default async function EventFightersPage({
                             </span>
                             <span className="text-muted-foreground">
                               {" · "}
-                              {entry.competing_as === "pro" ? "Pro" : "Amateur"}
+                              {entry.competing_as === "pro" ? (
+                                <span className="rounded bg-emerald-500/15 px-1 py-px font-semibold text-emerald-700 dark:text-emerald-300">
+                                  Pro
+                                </span>
+                              ) : (
+                                "Amateur"
+                              )}
                               {entry.target_weight_lbs != null &&
                                 ` · target ${num(entry.target_weight_lbs)} lbs`}
                               {!entry.weight_class && f?.weight_class && (
