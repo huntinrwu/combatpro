@@ -39,6 +39,9 @@ export async function registerForEvent(
   const wins = count("wins");
   const losses = count("losses");
   const draws = count("draws");
+  // Free text, so line breaks are kept.
+  const additional_info =
+    (formData.get("additional_info")?.toString() ?? "").trim().slice(0, 1000) || null;
 
   if (full_name.length < 2) return { status: "error", message: "Please enter your full name." };
   if (full_name.length > 80) return { status: "error", message: "That name is too long." };
@@ -98,21 +101,26 @@ export async function registerForEvent(
     return { status: "error", message: "Registration for this event is full." };
   }
 
-  const { error } = await supabase
+  const row: Record<string, string | number | null> = {
+    event_id: event.id,
+    full_name,
+    email,
+    phone,
+    gym_name,
+    weight_class,
+    wins,
+    losses,
+    draws,
+    gender,
+    date_of_birth,
+  };
+  let { error } = await supabase
     .from("event_registrations")
-    .insert({
-      event_id: event.id,
-      full_name,
-      email,
-      phone,
-      gym_name,
-      weight_class,
-      wins,
-      losses,
-      draws,
-      gender,
-      date_of_birth,
-    });
+    .insert(additional_info ? { ...row, additional_info } : row);
+  // Before migration 0054 the column doesn't exist; the sign-up still counts.
+  if (error && additional_info && (error.code === "PGRST204" || error.code === "42703")) {
+    ({ error } = await supabase.from("event_registrations").insert(row));
+  }
   if (error) {
     console.error("[register]", error.code, error.message);
     return { status: "error", message: "Something went wrong. Please try again." };

@@ -175,6 +175,43 @@ export async function updateEventFighter(formData: FormData) {
   done(event_id);
 }
 
+// Save a fighter's two notes from the matchmaking board:
+//  - eventNote: about them on this event only (the roster entry's note, also
+//    edited on the Fighters tab);
+//  - fighterNote: about the fighter in general, shown on every event. Left
+//    out when it wasn't changed, so it is never overwritten by accident.
+// Whoever runs the event may write both, but only for fighters on its roster.
+export async function saveFighterNotes(
+  eventId: string,
+  entryId: string,
+  notes: { eventNote: string; fighterNote?: string },
+) {
+  if (!eventId || !entryId) throw new Error("Missing fields.");
+  await requireEventEditor(eventId);
+  const clean = (v: string) => v.trim().slice(0, 1000) || null;
+
+  const supabase = db();
+  const { data: entry, error } = await supabase
+    .from("event_fighters")
+    .update({ notes: clean(notes.eventNote) })
+    .eq("id", entryId)
+    .eq("event_id", eventId)
+    .select("fighter_id")
+    .maybeSingle<{ fighter_id: string }>();
+  if (error) dbErr(error);
+  if (!entry) throw new Error("That fighter is no longer on this event.");
+
+  if (typeof notes.fighterNote === "string") {
+    const { error: fighterErr } = await supabase
+      .from("fighters")
+      .update({ notes: clean(notes.fighterNote) })
+      .eq("id", entry.fighter_id);
+    if (fighterErr) dbErr(fighterErr);
+  }
+  revalidatePath(`/fighters/${entry.fighter_id}`);
+  done(eventId);
+}
+
 // Removing is only allowed while the fighter is not on a bout; otherwise mark
 // them withdrawn (or take them off the bout first) so the card stays honest.
 export async function removeEventFighter(formData: FormData) {
@@ -281,7 +318,8 @@ export async function acceptRegistration(formData: FormData) {
   const supabase = db();
   const { data: reg } = await supabase
     .from("event_registrations")
-    .select("full_name, status, email, phone, gym_name, weight_class, wins, losses, draws, gender, date_of_birth")
+    // Every column, so this still works before additional_info (0054) exists.
+    .select("*")
     .eq("id", registration_id)
     .eq("event_id", event_id)
     .maybeSingle<
@@ -298,6 +336,7 @@ export async function acceptRegistration(formData: FormData) {
         | "draws"
         | "gender"
         | "date_of_birth"
+        | "additional_info"
       >
     >();
   if (!reg) throw new Error("That sign-up no longer exists.");
@@ -369,6 +408,18 @@ export async function acceptRegistration(formData: FormData) {
       { onConflict: "event_id,fighter_id", ignoreDuplicates: true },
     );
   if (rosterErr) dbErr(rosterErr);
+
+  // What they told us at sign-up becomes the note for this event, unless
+  // staff have already written one.
+  if (reg.additional_info) {
+    const { error: noteErr } = await supabase
+      .from("event_fighters")
+      .update({ notes: reg.additional_info })
+      .eq("event_id", event_id)
+      .eq("fighter_id", fighter_id)
+      .is("notes", null);
+    if (noteErr) dbErr(noteErr);
+  }
 
   const { error } = await supabase
     .from("event_registrations")

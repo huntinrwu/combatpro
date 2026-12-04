@@ -116,7 +116,8 @@ export default async function EventFightersPage({
     supabase.from("gyms").select("id, name").order("name"),
     supabase
       .from("event_registrations")
-      .select("id, full_name, email, phone, gym_name, weight_class, wins, losses, draws, created_at")
+      // Every column, so the page still loads before additional_info (0054) exists.
+      .select("*")
       .eq("event_id", id)
       .eq("status", "pending")
       .order("created_at"),
@@ -188,6 +189,7 @@ export default async function EventFightersPage({
           | "wins"
           | "losses"
           | "draws"
+          | "additional_info"
           | "created_at"
         >[]
       ).map((s) => ({
@@ -519,6 +521,12 @@ export default async function EventFightersPage({
                                 </>
                               )}
                             </div>
+                            {s.additional_info && (
+                              <p className="mt-1 whitespace-pre-wrap break-words text-xs">
+                                <span className="text-muted-foreground">Additional info: </span>
+                                {s.additional_info}
+                              </p>
+                            )}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {s.matches.map((f) => (
@@ -562,7 +570,8 @@ export default async function EventFightersPage({
                     </ul>
                   )}
                   <p className="text-xs text-muted-foreground">
-                    Accepted sign-ups join the roster as Pending so you can confirm them.
+                    Accepted sign-ups join the roster as Pending so you can confirm them. Their
+                    additional info becomes the fighter&apos;s note for this event.
                   </p>
                 </CardContent>
               </Card>

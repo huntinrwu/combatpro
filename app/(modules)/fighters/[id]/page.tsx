@@ -45,7 +45,7 @@ type FighterBoutRow = {
 
 type EventClassRow = Pick<
   EventRosterEntry,
-  "id" | "weight_class" | "competing_as" | "target_weight_lbs" | "status"
+  "id" | "weight_class" | "competing_as" | "target_weight_lbs" | "status" | "notes"
 > & { event: { id: string; name: string; event_date: string } | null };
 
 export default async function FighterDetailPage({
@@ -123,7 +123,7 @@ export default async function FighterDetailPage({
     supabase
       .from("event_fighters")
       .select(
-        "id, weight_class, competing_as, target_weight_lbs, status, event:events(id, name, event_date)",
+        "id, weight_class, competing_as, target_weight_lbs, status, notes, event:events(id, name, event_date)",
       )
       .eq("fighter_id", id),
   ]);
@@ -410,10 +410,10 @@ export default async function FighterDetailPage({
           <CardContent>
             <p className="mb-3 text-xs text-muted-foreground">
               Weight class is recorded per event. The class on this profile follows the most
-              recent one.
+              recent one. Notes are what the promoter wrote about this fighter on that event.
             </p>
             <div className="overflow-x-auto rounded-lg border border-border/70">
-              <table className="w-full min-w-[520px] text-sm">
+              <table className="w-full min-w-[680px] text-sm">
                 <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-medium">Event</th>
@@ -421,6 +421,7 @@ export default async function FighterDetailPage({
                     <th className="px-3 py-2 font-medium">Weight class</th>
                     <th className="px-3 py-2 font-medium">Target</th>
                     <th className="px-3 py-2 font-medium">As</th>
+                    <th className="px-3 py-2 font-medium">Notes</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -439,6 +440,9 @@ export default async function FighterDetailPage({
                       </td>
                       <td className="px-3 py-2 text-xs">
                         {r.competing_as === "pro" ? "Pro" : r.competing_as === "amateur" ? "Amateur" : "—"}
+                      </td>
+                      <td className="min-w-40 whitespace-pre-wrap px-3 py-2 text-xs">
+                        {r.notes ?? "—"}
                       </td>
                     </tr>
                   ))}

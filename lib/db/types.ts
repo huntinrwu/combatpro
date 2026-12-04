@@ -331,6 +331,8 @@ export type EventRegistration = {
   draws: number | null;
   gender: Gender | null;
   date_of_birth: string | null;
+  // Free text from the fighter or coach; missing until migration 0054 is applied.
+  additional_info?: string | null;
   status: "pending" | "added" | "dismissed";
   fighter_id: string | null;
   created_at: string;
