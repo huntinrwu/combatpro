@@ -32,6 +32,7 @@ type RosterFighter = Pick<
   | "am_draws"
   | "gym"
   | "gym_id"
+  | "notes"
 > & { gym_ref: Pick<Gym, "name"> | null };
 
 type RosterRow = Pick<
@@ -40,7 +41,7 @@ type RosterRow = Pick<
 > & { fighter: RosterFighter | null };
 
 const ROSTER_SELECT =
-  "id, fighter_id, status, weight_class, competing_as, target_weight_lbs, notes, fighter:fighters(id, full_name, date_of_birth, gender, pro_wins, pro_losses, pro_draws, am_wins, am_losses, am_draws, gym, gym_id, gym_ref:gyms(name))";
+  "id, fighter_id, status, weight_class, competing_as, target_weight_lbs, notes, fighter:fighters(id, full_name, date_of_birth, gender, pro_wins, pro_losses, pro_draws, am_wins, am_losses, am_draws, gym, gym_id, notes, gym_ref:gyms(name))";
 
 export default async function EventMatchmakingPage({
   params,
@@ -104,6 +105,7 @@ export default async function EventMatchmakingPage({
         gender: f.gender,
         sortLbs: target ?? classTop(r.weight_class),
         note: r.notes,
+        fighterNote: f.notes,
       };
     });
 

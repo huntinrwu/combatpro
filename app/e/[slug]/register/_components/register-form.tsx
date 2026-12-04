@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 
 const INITIAL: RegisterResult = { status: "idle" };
 
@@ -134,6 +135,13 @@ export function RegisterForm({
         </div>
         <p className="mt-1 text-xs text-muted-foreground/80">Leave at 0 if this is your first fight.</p>
       </fieldset>
+      <FormField
+        label="Additional info"
+        htmlFor="reg_info"
+        hint="Optional. Anything the promoter should know, from you or your coach: years of training, fights not in your record, other combat sports."
+      >
+        <Textarea id="reg_info" name="additional_info" rows={3} maxLength={1000} />
+      </FormField>
       {state.status === "error" && (
         <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {state.message}

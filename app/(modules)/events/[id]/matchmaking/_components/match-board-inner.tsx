@@ -4,11 +4,20 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { saveMatchBoard, saveRosterNote } from "../../fighters/actions";
+import { saveFighterNotes, saveMatchBoard } from "../../fighters/actions";
 import { Plus, StickyNote } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { FormField } from "@/components/form-field";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
   MATCH_KEYS,
@@ -96,27 +105,44 @@ export default function MatchBoardInner({
   // Fighter picked up by tapping, waiting for a place to go.
   const [picked, setPicked] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
-  // Roster entry whose note is being typed, and the text so far.
+  // Roster entry whose notes are open in the dialog, and the text so far.
   const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState({ event: "", fighter: "" });
   // Notes saved during this visit, shown at once without waiting for a reload.
-  const [savedNotes, setSavedNotes] = useState<Record<string, string | null>>({});
+  const [savedNotes, setSavedNotes] = useState<
+    Record<string, { event: string | null; fighter: string | null }>
+  >({});
 
-  function saveNote(id: string) {
-    const note = draft.trim() || null;
-    const before = savedNotes[id];
-    const had = id in savedNotes;
-    setSavedNotes((n) => ({ ...n, [id]: note }));
+  function notesOf(c: Candidate) {
+    return savedNotes[c.id] ?? { event: c.note ?? null, fighter: c.fighterNote ?? null };
+  }
+
+  function openNotes(c: Candidate) {
+    const n = notesOf(c);
+    setPicked(null);
+    setDraft({ event: n.event ?? "", fighter: n.fighter ?? "" });
+    setEditing(c.id);
+  }
+
+  function saveNotes(c: Candidate) {
+    const before = savedNotes[c.id];
+    const current = notesOf(c);
+    const next = { event: draft.event.trim() || null, fighter: draft.fighter.trim() || null };
+    setSavedNotes((n) => ({ ...n, [c.id]: next }));
     setEditing(null);
-    saveRosterNote(eventId, id, draft).catch(() => {
+    saveFighterNotes(eventId, c.id, {
+      eventNote: draft.event,
+      // Only sent when changed, so an untouched general note is never rewritten.
+      fighterNote: next.fighter === current.fighter ? undefined : draft.fighter,
+    }).catch(() => {
       // Put back what was there, so the card never shows a note that didn't save.
       setSavedNotes((n) => {
-        const next = { ...n };
-        if (had) next[id] = before;
-        else delete next[id];
-        return next;
+        const reverted = { ...n };
+        if (before) reverted[c.id] = before;
+        else delete reverted[c.id];
+        return reverted;
       });
-      toast.error("Couldn't save the note.");
+      toast.error("Couldn't save the notes.");
     });
   }
 
@@ -228,16 +254,15 @@ export default function MatchBoardInner({
       [c.weightClass, c.targetWeightLbs != null ? `${c.targetWeightLbs} lbs` : null]
         .filter(Boolean)
         .join(" · ") || null;
-    const note = id in savedNotes ? savedNotes[id] : (c.note ?? null);
-    const isEditing = editing === id;
+    const notes = notesOf(c);
+    const hasNotes = Boolean(notes.event || notes.fighter);
     return (
       // A div, not a button: Firefox will not start a drag from a button.
       <div
         key={id}
         role="button"
         tabIndex={0}
-        // Not draggable while typing, so text in the note box can be selected.
-        draggable={!isEditing}
+        draggable
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;
           if (e.key === "Enter" || e.key === " ") {
@@ -265,16 +290,14 @@ export default function MatchBoardInner({
       >
         <div className="flex items-start gap-1">
           <div className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</div>
-          {canEdit && !isEditing && (
+          {canEdit && (
             <button
               type="button"
-              title={note ? "Edit note" : "Add note"}
-              aria-label={`${note ? "Edit" : "Add"} note for ${c.name}`}
+              title={hasNotes ? "Edit notes" : "Add notes"}
+              aria-label={`${hasNotes ? "Edit" : "Add"} notes for ${c.name}`}
               onClick={(e) => {
                 e.stopPropagation();
-                setPicked(null);
-                setDraft(note ?? "");
-                setEditing(id);
+                openNotes(c);
               }}
               className="-mr-1 -mt-0.5 shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
@@ -296,39 +319,21 @@ export default function MatchBoardInner({
             .filter(Boolean)
             .join(" · ")}
         </div>
-        {isEditing ? (
-          <form
-            className="mt-1.5 flex gap-1.5"
-            // Clicks and keys in the note box are not taps on the fighter.
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Escape") setEditing(null);
-            }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              saveNote(id);
-            }}
-          >
-            <input
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              maxLength={500}
-              placeholder="e.g. 2 years training"
-              aria-label={`Note for ${c.name}`}
-              className="h-7 min-w-0 flex-1 cursor-text select-text rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            />
-            <Button type="submit" size="sm" className="h-7 px-2 text-xs">
-              Save
-            </Button>
-          </form>
-        ) : (
-          note && (
-            <div className="mt-1 whitespace-pre-wrap break-words text-xs font-medium text-foreground">
-              {note}
-            </div>
-          )
+        {hasNotes && (
+          <div className="mt-1 space-y-0.5 text-xs text-foreground">
+            {notes.fighter && (
+              <div className="whitespace-pre-wrap break-words">
+                <span className="text-muted-foreground">Fighter: </span>
+                {notes.fighter}
+              </div>
+            )}
+            {notes.event && (
+              <div className="whitespace-pre-wrap break-words">
+                <span className="text-muted-foreground">This event: </span>
+                {notes.event}
+              </div>
+            )}
+          </div>
         )}
       </div>
     );
@@ -368,8 +373,57 @@ export default function MatchBoardInner({
   const chipOn = "border-foreground bg-foreground text-background";
   const chipOff = "border-border text-muted-foreground hover:bg-muted hover:text-foreground";
 
+  const editingFighter = editing ? byId.get(editing) : undefined;
+
   return (
     <div className="space-y-4">
+      <Dialog open={editingFighter != null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Notes on {editingFighter?.name}</DialogTitle>
+          </DialogHeader>
+          <form
+            className="space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (editingFighter) saveNotes(editingFighter);
+            }}
+          >
+            <FormField
+              label="About this fighter"
+              htmlFor="note_fighter"
+              hint="Stays with the fighter and shows on every event. e.g. 8 years training."
+            >
+              <Textarea
+                id="note_fighter"
+                rows={3}
+                maxLength={1000}
+                value={draft.fighter}
+                onChange={(e) => setDraft((d) => ({ ...d, fighter: e.target.value }))}
+              />
+            </FormField>
+            <FormField
+              label="For this event"
+              htmlFor="note_event"
+              hint="Only about this event. Kept in the fighter's event history."
+            >
+              <Textarea
+                id="note_event"
+                rows={3}
+                maxLength={1000}
+                value={draft.event}
+                onChange={(e) => setDraft((d) => ({ ...d, event: e.target.value }))}
+              />
+            </FormField>
+            <DialogFooter>
+              <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save notes</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-xs text-muted-foreground">Match by</span>

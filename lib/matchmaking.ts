@@ -86,9 +86,11 @@ export type Candidate = {
   gender?: Gender | null;
   // Weight to sort by: the target weight, else the top of the weight class.
   sortLbs?: number | null;
-  // The matchmaker's note on this roster entry (e.g. "8 years training").
-  // Staff only: never sent to the public pages.
+  // The matchmaker's notes: one about the fighter on this event, one about
+  // the fighter in general (e.g. "8 years training"). Never sent to the
+  // public pages.
   note?: string | null;
+  fighterNote?: string | null;
 };
 
 export type Pairing = {
