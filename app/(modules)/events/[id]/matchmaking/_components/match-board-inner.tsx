@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { saveMatchBoard } from "../../fighters/actions";
-import { Plus } from "lucide-react";
+import { saveMatchBoard, saveRosterNote } from "../../fighters/actions";
+import { Plus, StickyNote } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -96,6 +96,29 @@ export default function MatchBoardInner({
   // Fighter picked up by tapping, waiting for a place to go.
   const [picked, setPicked] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  // Roster entry whose note is being typed, and the text so far.
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  // Notes saved during this visit, shown at once without waiting for a reload.
+  const [savedNotes, setSavedNotes] = useState<Record<string, string | null>>({});
+
+  function saveNote(id: string) {
+    const note = draft.trim() || null;
+    const before = savedNotes[id];
+    const had = id in savedNotes;
+    setSavedNotes((n) => ({ ...n, [id]: note }));
+    setEditing(null);
+    saveRosterNote(eventId, id, draft).catch(() => {
+      // Put back what was there, so the card never shows a note that didn't save.
+      setSavedNotes((n) => {
+        const next = { ...n };
+        if (had) next[id] = before;
+        else delete next[id];
+        return next;
+      });
+      toast.error("Couldn't save the note.");
+    });
+  }
 
   const byId = useMemo(() => new Map(candidates.map((c) => [c.id, c])), [candidates]);
   const board = useMemo(() => reconcile(saved, candidates), [saved, candidates]);
@@ -205,14 +228,18 @@ export default function MatchBoardInner({
       [c.weightClass, c.targetWeightLbs != null ? `${c.targetWeightLbs} lbs` : null]
         .filter(Boolean)
         .join(" · ") || null;
+    const note = id in savedNotes ? savedNotes[id] : (c.note ?? null);
+    const isEditing = editing === id;
     return (
       // A div, not a button: Firefox will not start a drag from a button.
       <div
         key={id}
         role="button"
         tabIndex={0}
-        draggable
+        // Not draggable while typing, so text in the note box can be selected.
+        draggable={!isEditing}
         onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             tap({ type: "fighter", id });
@@ -236,7 +263,25 @@ export default function MatchBoardInner({
           dragging === id && "opacity-40",
         )}
       >
-        <div className="truncate text-sm font-medium">{c.name}</div>
+        <div className="flex items-start gap-1">
+          <div className="min-w-0 flex-1 truncate text-sm font-medium">{c.name}</div>
+          {canEdit && !isEditing && (
+            <button
+              type="button"
+              title={note ? "Edit note" : "Add note"}
+              aria-label={`${note ? "Edit" : "Add"} note for ${c.name}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setPicked(null);
+                setDraft(note ?? "");
+                setEditing(id);
+              }}
+              className="-mr-1 -mt-0.5 shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <StickyNote className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
         <div className="truncate text-xs text-muted-foreground">
           {[c.gender === "female" ? "Female" : c.gender === "male" ? "Male" : null, c.age != null ? `age ${c.age}` : null, weight].filter(Boolean).join(" · ") ||
             "No details yet"}
@@ -251,6 +296,40 @@ export default function MatchBoardInner({
             .filter(Boolean)
             .join(" · ")}
         </div>
+        {isEditing ? (
+          <form
+            className="mt-1.5 flex gap-1.5"
+            // Clicks and keys in the note box are not taps on the fighter.
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === "Escape") setEditing(null);
+            }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveNote(id);
+            }}
+          >
+            <input
+              autoFocus
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              maxLength={500}
+              placeholder="e.g. 2 years training"
+              aria-label={`Note for ${c.name}`}
+              className="h-7 min-w-0 flex-1 cursor-text select-text rounded-md border border-input bg-background px-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            />
+            <Button type="submit" size="sm" className="h-7 px-2 text-xs">
+              Save
+            </Button>
+          </form>
+        ) : (
+          note && (
+            <div className="mt-1 whitespace-pre-wrap break-words text-xs font-medium text-foreground">
+              {note}
+            </div>
+          )
+        )}
       </div>
     );
   }

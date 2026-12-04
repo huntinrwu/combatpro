@@ -175,6 +175,22 @@ export async function updateEventFighter(formData: FormData) {
   done(event_id);
 }
 
+// Set or clear the note on one roster entry, from the matchmaking board. The
+// same note is edited on the Fighters tab.
+export async function saveRosterNote(eventId: string, entryId: string, note: string) {
+  if (!eventId || !entryId) throw new Error("Missing fields.");
+  await requireEventEditor(eventId);
+
+  const notes = note.trim().slice(0, 500) || null;
+  const { error } = await db()
+    .from("event_fighters")
+    .update({ notes })
+    .eq("id", entryId)
+    .eq("event_id", eventId);
+  if (error) dbErr(error);
+  done(eventId);
+}
+
 // Removing is only allowed while the fighter is not on a bout; otherwise mark
 // them withdrawn (or take them off the bout first) so the card stays honest.
 export async function removeEventFighter(formData: FormData) {
