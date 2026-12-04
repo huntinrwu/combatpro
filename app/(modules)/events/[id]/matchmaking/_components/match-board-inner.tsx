@@ -310,10 +310,14 @@ export default function MatchBoardInner({
             "No details yet"}
         </div>
         <div className="truncate text-xs text-muted-foreground">
+          {c.competingAs === "pro" && (
+            <span className="mr-1.5 rounded bg-emerald-500/15 px-1 py-px font-semibold text-emerald-700 dark:text-emerald-300">
+              Pro
+            </span>
+          )}
           {[
             `${c.fights} fight${c.fights === 1 ? "" : "s"}`,
             `${c.wins} win${c.wins === 1 ? "" : "s"}`,
-            c.competingAs === "pro" ? "Pro" : null,
             c.gym,
           ]
             .filter(Boolean)
