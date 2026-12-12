@@ -7,4 +7,13 @@ export type EventStream = {
   id: string;
   youtube_video_id: string;
   started_at: string;
+  // Absent until migration 0057 is applied; treated as "no chat yet".
+  chat_enabled?: boolean;
+};
+
+export type StreamChatMessage = {
+  id: string;
+  name: string;
+  body: string;
+  created_at: string;
 };
