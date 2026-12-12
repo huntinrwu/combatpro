@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { saveFighterNotes, saveMatchBoard } from "../../fighters/actions";
-import { Plus, StickyNote } from "lucide-react";
+import { GripVertical, Plus, StickyNote } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -105,6 +105,38 @@ export default function MatchBoardInner({
   // Fighter picked up by tapping, waiting for a place to go.
   const [picked, setPicked] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  // Bout (row) being dragged up or down, and the position it would land in.
+  const [draggingRow, setDraggingRow] = useState<number | null>(null);
+  const [rowOver, setRowOver] = useState<number | null>(null);
+
+  // While anything is being dragged, scroll the page when the pointer nears
+  // the top or bottom of the screen. Faster the closer it gets to the edge.
+  const dragActive = dragging != null || draggingRow != null;
+  useEffect(() => {
+    if (!dragActive) return;
+    const EDGE = 96;
+    const MAX_SPEED = 22;
+    let y: number | null = null;
+    let frame = 0;
+    const onDragOver = (e: DragEvent) => {
+      y = e.clientY;
+    };
+    const step = () => {
+      if (y != null) {
+        const fromBottom = window.innerHeight - y;
+        if (y < EDGE) window.scrollBy(0, -Math.ceil(((EDGE - y) / EDGE) * MAX_SPEED));
+        else if (fromBottom < EDGE)
+          window.scrollBy(0, Math.ceil(((EDGE - fromBottom) / EDGE) * MAX_SPEED));
+      }
+      frame = requestAnimationFrame(step);
+    };
+    document.addEventListener("dragover", onDragOver);
+    frame = requestAnimationFrame(step);
+    return () => {
+      document.removeEventListener("dragover", onDragOver);
+      cancelAnimationFrame(frame);
+    };
+  }, [dragActive]);
   // Roster entry whose notes are open in the dialog, and the text so far.
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState({ event: "", fighter: "" });
@@ -219,6 +251,16 @@ export default function MatchBoardInner({
     commit({ priorities: board.priorities, pairs: pairs.filter((p) => p[0] || p[1]), bench });
   }
 
+  // Move a whole bout to sit before the row currently at `to`.
+  function moveRow(from: number, to: number) {
+    const pairs = [...board.pairs];
+    const at = Math.max(0, Math.min(to > from ? to - 1 : to, pairs.length - 1));
+    if (from < 0 || from >= pairs.length || at === from) return;
+    const [row] = pairs.splice(from, 1);
+    pairs.splice(at, 0, row);
+    commit({ priorities: board.priorities, pairs, bench: board.bench });
+  }
+
   // Tap-to-move, for touch screens and keyboards where dragging isn't available.
   function tap(target: Target) {
     if (!picked) {
@@ -239,9 +281,11 @@ export default function MatchBoardInner({
         if (dragging) e.preventDefault();
       },
       onDrop: (e: React.DragEvent) => {
+        // A bout being dragged is handled by the list, not by the fighter under it.
+        if (!dragging) return;
         e.preventDefault();
         e.stopPropagation();
-        if (dragging) move(dragging, target);
+        move(dragging, target);
         setDragging(null);
       },
     };
@@ -461,7 +505,8 @@ export default function MatchBoardInner({
           {board.priorities.length === 0
             ? "Balanced suggestions using the rules for this event."
             : "Fighters are lined up in the order you picked, and neighbours are paired."}{" "}
-          Drag a fighter to move them, or tap one and then tap where they should go.
+          Drag a fighter to move them, or tap one and then tap where they should go. Drag the
+          handle on the left to move a bout up or down.
           {canEdit &&
             " Pairings here show on the public lineup page as tentative, unless the bout list is hidden."}
         </p>
@@ -478,24 +523,89 @@ export default function MatchBoardInner({
         </div>
       )}
 
-      <ul className="space-y-2">
+      <ul
+        className="space-y-2"
+        onDragOver={(e) => {
+          if (draggingRow != null) e.preventDefault();
+        }}
+        onDrop={(e) => {
+          if (draggingRow == null) return;
+          e.preventDefault();
+          if (rowOver != null) moveRow(draggingRow, rowOver);
+          setDraggingRow(null);
+          setRowOver(null);
+        }}
+      >
         {rows.map((p, i) => {
           const a = p[0] ? byId.get(p[0]) : undefined;
           const b = p[1] ? byId.get(p[1]) : undefined;
           const flags = a && b ? pairFlags(a, b, settings) : [];
           const isNew = !p[0] && !p[1];
           return (
-            <li key={`${p[0] ?? "x"}|${p[1] ?? "x"}|${isNew ? "new" : i}`}>
+            <li
+              key={`${p[0] ?? "x"}|${p[1] ?? "x"}`}
+              onDragOver={(e) => {
+                if (draggingRow == null) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                setRowOver(!isNew && e.clientY > r.top + r.height / 2 ? i + 1 : i);
+              }}
+              className={cn("relative", draggingRow === i && "opacity-40")}
+            >
+              {draggingRow != null &&
+                rowOver === i &&
+                i !== draggingRow &&
+                i !== draggingRow + 1 && (
+                  <div className="pointer-events-none absolute inset-x-0 -top-[5px] h-0.5 rounded bg-brand" />
+                )}
               {isNew && (
-                <div className="mb-1 text-xs text-muted-foreground">New pairing</div>
+                <div className="mb-1 pl-6 text-xs text-muted-foreground">New pairing</div>
               )}
-              <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-2">
+              <div className="grid grid-cols-[1rem_1fr_auto_1fr] items-stretch gap-2">
+                {isNew ? (
+                  <span />
+                ) : (
+                  // A div, not a button: Firefox will not start a drag from a button.
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    draggable
+                    title="Drag to move this bout up or down"
+                    aria-label={`Move bout ${i + 1} of ${board.pairs.length}. Use the up and down arrow keys.`}
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", `bout-${i}`);
+                      const li = e.currentTarget.closest("li");
+                      if (li) {
+                        const r = li.getBoundingClientRect();
+                        e.dataTransfer.setDragImage(li, e.clientX - r.left, e.clientY - r.top);
+                      }
+                      setDraggingRow(i);
+                      setPicked(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingRow(null);
+                      setRowOver(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowUp") {
+                        e.preventDefault();
+                        moveRow(i, i - 1);
+                      } else if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        moveRow(i, i + 2);
+                      }
+                    }}
+                    className="flex cursor-grab items-center justify-center rounded text-muted-foreground/60 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 active:cursor-grabbing"
+                  >
+                    <GripVertical className="h-4 w-4" />
+                  </div>
+                )}
                 {p[0] ? fighterCard(p[0], "red") : emptySlot(i, 0)}
                 <span className="self-center text-xs text-muted-foreground">vs</span>
                 {p[1] ? fighterCard(p[1], "blue") : emptySlot(i, 1)}
               </div>
               {a && b && (
-                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 pl-6">
                   {flags.length === 0 ? (
                     <span className="text-xs text-muted-foreground">Good match</span>
                   ) : (
