@@ -15,10 +15,17 @@ import {
   type BoutClass,
   type EventRow,
   type EventStatus,
-  type ScoringMode,
+  DEFAULT_SCORING_MODE,
+  parseScoringMode,
 } from "@/lib/db/types";
 import { weightClassFor } from "@/lib/weight-classes";
 import { publicInfoFromForm } from "@/lib/public-info";
+
+function withoutScoring<T extends { scoring_mode?: unknown }>(row: T): Omit<T, "scoring_mode"> {
+  const rest: Partial<T> = { ...row };
+  delete rest.scoring_mode;
+  return rest as Omit<T, "scoring_mode">;
+}
 
 // Shared create/update field parsing. Throws on missing required fields.
 function eventFieldsFrom(formData: FormData) {
@@ -49,7 +56,19 @@ function eventFieldsFrom(formData: FormData) {
     public_info: publicInfoFromForm(formData),
     status: (formData.get("status")?.toString() as EventStatus) || "draft",
     notes: orNull(formData.get("notes")),
+    scoring_mode: parseScoringMode(formData.get("scoring_mode")) ?? DEFAULT_SCORING_MODE,
   };
+}
+
+// True when a write failed only because events.scoring_mode isn't there yet
+// (migration 0055 pending). The write is then repeated without it, so events
+// can still be created and edited in the meantime.
+function scoringColumnMissing(error: { code?: string; message?: string } | null): boolean {
+  return Boolean(
+    error &&
+      (error.code === "PGRST204" || error.code === "42703") &&
+      error.message?.includes("scoring_mode"),
+  );
 }
 
 export async function createEvent(formData: FormData) {
@@ -57,13 +76,13 @@ export async function createEvent(formData: FormData) {
   const fields = eventFieldsFrom(formData);
   const payload = { ...fields, created_by: user.id };
 
-  const { data, error } = await db()
-    .from("events")
-    .insert(payload)
-    .select("id")
-    .single();
+  let { data, error } = await db().from("events").insert(payload).select("id").single();
+  if (scoringColumnMissing(error)) {
+    const rest = withoutScoring(payload);
+    ({ data, error } = await db().from("events").insert(rest).select("id").single());
+  }
 
-  if (error) dbErr(error);
+  if (error || !data) dbErr(error ?? { message: "Event was not created." });
 
   // Slug depends on the DB-assigned id, so patch it after insert.
   // Seed the 3 starter sponsorable items alongside — every event begins with
@@ -90,21 +109,62 @@ export async function updateEvent(formData: FormData) {
 
   const { data: existing } = await db()
     .from("events")
-    .select("created_by")
+    // Every column, so this still works before scoring_mode (0055) exists.
+    .select("*")
     .eq("id", id)
-    .maybeSingle<Pick<EventRow, "created_by">>();
+    .maybeSingle<Pick<EventRow, "created_by" | "scoring_mode">>();
   if (!existing) throw new Error("Event not found.");
   if (!canEditEvent(existing, user)) throw new Error("Not authorized to edit this event.");
 
   const fields = eventFieldsFrom(formData);
   const payload = { ...fields, slug: makeEventSlug(fields.name, fields.event_date, id) };
 
-  const { error } = await db().from("events").update(payload).eq("id", id);
+  let { error } = await db().from("events").update(payload).eq("id", id);
+  const scoringSaved = !scoringColumnMissing(error);
+  if (!scoringSaved) {
+    const rest = withoutScoring(payload);
+    ({ error } = await db().from("events").update(rest).eq("id", id));
+  }
   if (error) dbErr(error);
+
+  // The event's scoring changed: bring its bouts along. Bouts that were set
+  // to something else on purpose (an exhibition) keep their own, and so do
+  // bouts that already have a result.
+  const before = existing.scoring_mode ?? DEFAULT_SCORING_MODE;
+  if (scoringSaved && before !== fields.scoring_mode) {
+    const { error: boutsError } = await db()
+      .from("bouts")
+      .update({ scoring_mode: fields.scoring_mode })
+      .eq("event_id", id)
+      .is("result", null)
+      .or(`scoring_mode.eq.${before},scoring_mode.is.null`);
+    if (boutsError) dbErr(boutsError);
+  }
 
   revalidatePath(`/events/${id}`);
   revalidatePath("/events");
   redirect(`/events/${id}`);
+}
+
+// Change how one bout is scored, e.g. an exhibition on a scored card.
+export async function setBoutScoring(formData: FormData) {
+  const event_id = formData.get("event_id")?.toString() ?? "";
+  const bout_id = formData.get("bout_id")?.toString() ?? "";
+  await requireEventEditor(event_id);
+  const scoring_mode = parseScoringMode(formData.get("scoring_mode"));
+  if (!bout_id || !scoring_mode) throw new Error("Bout and scoring are required.");
+
+  const { error } = await db()
+    .from("bouts")
+    .update({ scoring_mode })
+    .eq("id", bout_id)
+    .eq("event_id", event_id);
+  if (error) dbErr(error);
+
+  revalidatePath(`/events/${event_id}/bouts/${bout_id}`);
+  revalidatePath(`/events/${event_id}`);
+  revalidatePath(`/scoring/${bout_id}`);
+  revalidatePath(`/scoring/${bout_id}/display`);
 }
 
 export async function createBout(formData: FormData) {
@@ -130,7 +190,7 @@ export async function createBout(formData: FormData) {
     contracted_weight_lbs,
     rounds: toInt(formData.get("rounds")),
     round_length_minutes: toNum(formData.get("round_length_minutes")),
-    scoring_mode: (orNull(formData.get("scoring_mode")) as ScoringMode | null),
+    scoring_mode: parseScoringMode(formData.get("scoring_mode")),
     bout_class:
       (formData.get("bout_class")?.toString() as BoutClass | undefined) ?? "pro",
     red_corner_fighter_id: orNull(formData.get("red_corner_fighter_id")),

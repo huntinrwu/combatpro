@@ -33,6 +33,15 @@ export async function submitScorecard(formData: FormData) {
     if (!official) throw new Error("Not authorized to score on behalf of this judge.");
   }
 
+  const { data: bout } = await db()
+    .from("bouts")
+    .select("scoring_mode")
+    .eq("id", bout_id)
+    .maybeSingle<{ scoring_mode: string | null }>();
+  if (bout?.scoring_mode === "non_scoring") {
+    throw new Error("This bout is not scored.");
+  }
+
   const { error } = await db()
     .from("bout_scorecards")
     .upsert(

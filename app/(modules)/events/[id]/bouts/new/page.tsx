@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { WeightClassSelect } from "@/components/weight-class-select";
-import { BOUT_CLASSES, SCORING_MODES, SPORTS } from "@/lib/db/types";
+import { BOUT_CLASSES, DEFAULT_SCORING_MODE, SCORING_MODES, SPORTS } from "@/lib/db/types";
 import type { Fighter, Ruleset } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
 
@@ -241,8 +241,17 @@ export default async function NewBoutPage({
                 ))}
               </NativeSelect>
             </FormField>
-            <FormField label="Scoring mode" htmlFor="scoring_mode" className="md:col-span-3">
-              <NativeSelect id="scoring_mode" name="scoring_mode" defaultValue="10_point_must">
+            <FormField
+              label="Scoring mode"
+              htmlFor="scoring_mode"
+              className="md:col-span-3"
+              hint="Set for the whole event. Change it here only for a one-off, such as an exhibition."
+            >
+              <NativeSelect
+                id="scoring_mode"
+                name="scoring_mode"
+                defaultValue={event.scoring_mode ?? DEFAULT_SCORING_MODE}
+              >
                 {SCORING_MODES.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}

@@ -13,12 +13,15 @@ export function BoutActionBar({
   isLive,
   isDone,
   judges,
+  scored,
 }: {
   bout: Bout;
   eventId: string;
   isLive: boolean;
   isDone: boolean;
   judges: JudgeSeat[];
+  // False for a non-scoring bout: there are no judge seats to open.
+  scored: boolean;
 }) {
   return (
     <div className="mb-6 flex flex-wrap items-center gap-2">
@@ -59,7 +62,7 @@ export function BoutActionBar({
           </form>
         )
       )}
-      {judges.length > 0 ? (
+      {!scored ? null : judges.length > 0 ? (
         judges.map((j, idx) => (
           <Button
             key={j.id}

@@ -23,6 +23,17 @@ export default async function DisplayPage({
   ]);
 
   if (!bout) notFound();
+  if (!bout.scored) {
+    return (
+      <div className="mx-auto w-full max-w-md px-4 py-16 text-center">
+        <h1 className="font-heading text-2xl font-semibold">This bout is not scored</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {bout.redName ?? "Red"} vs {bout.blueName ?? "Blue"}. It is set to non-scoring, so
+          there are no scorecards to show.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <DisplayClient
