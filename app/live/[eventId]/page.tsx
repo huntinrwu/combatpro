@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft, Radio } from "lucide-react";
 
 import { ControlRoom } from "./_components/control-room";
+import { StreamControl } from "./_components/stream-control";
 import { db } from "@/lib/db/client";
 import type {
   Bout,
@@ -15,6 +16,8 @@ import type {
 } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
 import { canViewEvent } from "@/lib/auth/event-scope";
+import { canEditEvent } from "@/lib/auth/roles";
+import type { EventStream } from "@/lib/stream";
 
 export type ControlRoomFighter = {
   full_name: string;
@@ -103,7 +106,7 @@ export default async function ControlRoomPage({
   const supabase = db();
 
   // Bouts and the judge roster only need eventId, so they load alongside the event.
-  const [{ data: event }, { data: rawBouts }, { data: judgeData }] = await Promise.all([
+  const [{ data: event }, { data: rawBouts }, { data: judgeData }, { data: stream }] = await Promise.all([
     supabase
       .from("events")
       .select("id, name, sanctioning_body_id, current_bout_id, created_by")
@@ -123,6 +126,13 @@ export default async function ControlRoomPage({
       .select("official_id, official:officials(full_name)")
       .eq("event_id", eventId)
       .eq("event_role", "judge"),
+    // This event's broadcast on the stream site, if it is on right now.
+    supabase
+      .from("streams")
+      .select("id, youtube_video_id, started_at")
+      .eq("event_id", eventId)
+      .eq("is_live", true)
+      .maybeSingle<EventStream>(),
   ]);
   if (!event || !canViewEvent(event, viewer)) notFound();
 
@@ -249,6 +259,9 @@ export default async function ControlRoomPage({
               </span>
               <span className="text-white/40"> / {boutsTotal} bouts complete</span>
             </span>
+            {canEditEvent(event, viewer) && (
+              <StreamControl eventId={event.id} stream={stream ?? null} />
+            )}
             <Link
               href={`/events/${event.id}`}
               className="inline-flex items-center gap-1 rounded-md border border-white/15 px-2 py-1 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
