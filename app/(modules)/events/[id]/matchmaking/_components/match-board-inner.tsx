@@ -20,6 +20,8 @@ import { FormField } from "@/components/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
+  MATCH_KEYS,
+  MATCH_KEY_LABELS,
   arrangeFighters,
   pairFlags,
   parseBoard,
@@ -35,9 +37,9 @@ type Target =
   | { type: "slot"; pair: number; side: 0 | 1 }
   | { type: "bench" };
 
-function fresh(candidates: Candidate[], s: MatchmakingSettings): Board {
-  const { pairs, unpaired } = arrangeFighters(candidates, s);
-  return { priorities: [], pairs, bench: unpaired };
+function fresh(candidates: Candidate[], s: MatchmakingSettings, priorities: MatchKey[] = []): Board {
+  const { pairs, unpaired } = arrangeFighters(candidates, s, priorities);
+  return { priorities, pairs, bench: unpaired };
 }
 
 // The saved board can be older than the roster: drop fighters who have left
@@ -77,8 +79,9 @@ function boutHref(eventId: string, a: Candidate, b: Candidate): string {
 }
 
 // The matchmaking board: fighters who still need an opponent, lined up in
-// pairs. Auto-match sets the fights in one click; the matchmaker then drags
-// (or taps) fighters between pairings and moves bouts up and down. The arrangement is kept in this browser until
+// pairs. Auto-match sets the fights in one click, or the matchmaker picks
+// what to line fighters up by; then they drag (or tap) fighters between
+// pairings and move bouts up and down. The arrangement is kept in this browser until
 // the bouts are created.
 export default function MatchBoardInner({
   eventId,
@@ -195,9 +198,10 @@ export default function MatchBoardInner({
   }
 
   // Set every fight again from scratch. The board as it was can be put back.
-  function autoMatch() {
+  // With no priorities this is Auto-match; with some, fighters are lined up by them.
+  function arrange(priorities: MatchKey[]) {
     const before = board;
-    const next = fresh(candidates, settings);
+    const next = fresh(candidates, settings, priorities);
     setPicked(null);
     commit(next);
     const bouts = next.pairs.length;
@@ -205,6 +209,14 @@ export default function MatchBoardInner({
       `${bouts} bout${bouts === 1 ? "" : "s"} set` +
         (next.bench.length > 0 ? `, ${next.bench.length} not paired` : ""),
       { action: { label: "Undo", onClick: () => commit(before) } },
+    );
+  }
+
+  function togglePriority(key: MatchKey) {
+    arrange(
+      board.priorities.includes(key)
+        ? board.priorities.filter((k) => k !== key)
+        : [...board.priorities, key],
     );
   }
 
@@ -476,13 +488,39 @@ export default function MatchBoardInner({
         </DialogContent>
       </Dialog>
       <div>
-        <Button type="button" size="sm" onClick={autoMatch}>
-          <Wand2 className="h-3.5 w-3.5" />
-          Auto-match
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button type="button" size="sm" className="mr-2" onClick={() => arrange([])}>
+            <Wand2 className="h-3.5 w-3.5" />
+            Auto-match
+          </Button>
+          <span className="mr-1 text-xs text-muted-foreground">or line up by</span>
+          {MATCH_KEYS.map((key) => {
+            const pos = board.priorities.indexOf(key);
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={pos >= 0}
+                onClick={() => togglePriority(key)}
+                className={cn(
+                  "inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
+                  pos >= 0
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                {pos >= 0 && board.priorities.length > 1 && (
+                  <span className="tabular-nums opacity-70">{pos + 1}</span>
+                )}
+                {MATCH_KEY_LABELS[key]}
+              </button>
+            );
+          })}
+        </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
           Auto-match sets every fight within the rules for this event, then pairs near misses and
-          flags them. Anyone without a sensible opponent is left unpaired. Afterwards, drag a
+          flags them. The other buttons sort fighters in the order you pick and pair neighbours,
+          still within the rules. Anyone without a sensible opponent is left unpaired. Afterwards, drag a
           fighter to move them (or tap one, then tap where they should go), and drag the handle on
           the left to move a bout up or down.
           {canEdit &&
