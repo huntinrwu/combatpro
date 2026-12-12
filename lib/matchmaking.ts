@@ -249,7 +249,10 @@ function compareBy(key: MatchKey, a: Candidate, b: Candidate): number {
 // Pairings the board never makes by itself. A matchmaker can still drag two
 // such fighters together; the pairing is then flagged.
 function neverAuto(a: Candidate, b: Candidate): string | null {
-  if (a.gender && b.gender && a.gender !== b.gender) return "different gender";
+  // A fighter with no gender on file is never paired automatically: guessing
+  // could put a man against a woman.
+  if (!a.gender || !b.gender) return "gender not set";
+  if (a.gender !== b.gender) return "different gender";
   if (a.age != null && b.age != null && a.age < ADULT_AGE !== b.age < ADULT_AGE) {
     return "minor vs adult";
   }
@@ -307,7 +310,8 @@ export function arrangeFighters(
 // Everything a matchmaker should look at before booking these two.
 export function pairFlags(a: Candidate, b: Candidate, s: MatchmakingSettings): string[] {
   const flags: string[] = [];
-  if (a.gender && b.gender && a.gender !== b.gender) flags.push("Different gender");
+  if (!a.gender || !b.gender) flags.push("Gender not set");
+  else if (a.gender !== b.gender) flags.push("Different gender");
   if (a.age != null && b.age != null && a.age < ADULT_AGE !== b.age < ADULT_AGE) {
     flags.push("Minor vs adult");
   }
