@@ -1,9 +1,14 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import { ExternalLink, Video } from "lucide-react";
 
-import { endEventStream, startEventStream, type StreamResult } from "../stream-actions";
+import {
+  endEventStream,
+  setStreamChat,
+  startEventStream,
+  type StreamResult,
+} from "../stream-actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,7 +36,9 @@ export function StreamControl({
   const [open, setOpen] = useState(false);
   const [startState, startAction, starting] = useActionState(startEventStream, initial);
   const [endState, endAction, ending] = useActionState(endEventStream, initial);
-  const error = startState.error ?? endState.error;
+  const [chatPending, startChat] = useTransition();
+  const [chatError, setChatError] = useState<string | null>(null);
+  const error = startState.error ?? endState.error ?? chatError;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -81,6 +88,36 @@ export function StreamControl({
               className="inline-flex items-center gap-1 text-sm underline underline-offset-4 hover:text-foreground"
             >
               Open the stream site
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        )}
+
+        {stream && stream.chat_enabled !== undefined && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-foreground"
+                checked={stream.chat_enabled}
+                disabled={chatPending}
+                onChange={(e) => {
+                  const enabled = e.target.checked;
+                  startChat(async () => {
+                    const result = await setStreamChat(eventId, enabled);
+                    setChatError(result.error);
+                  });
+                }}
+              />
+              Chat on the stream site
+            </label>
+            <a
+              href={`/live/${eventId}/chat`}
+              target="_blank"
+              rel="noopener"
+              className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
+            >
+              Moderate chat
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>

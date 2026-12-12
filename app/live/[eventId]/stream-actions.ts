@@ -79,3 +79,85 @@ export async function endEventStream(
   revalidatePath(`/live/${eventId}`);
   return { error: null };
 }
+
+// ---- Chat moderation -------------------------------------------------------
+
+// The live stream belonging to this event, or null. Every chat action goes
+// through this so nobody can touch another event's chat.
+async function liveStreamFor(eventId: string): Promise<{ id: string } | null> {
+  const { data } = await db()
+    .from("streams")
+    .select("id")
+    .eq("event_id", eventId)
+    .eq("is_live", true)
+    .maybeSingle<{ id: string }>();
+  return data ?? null;
+}
+
+export async function setStreamChat(eventId: string, enabled: boolean): Promise<StreamResult> {
+  await requireEventEditor(eventId);
+
+  const { error } = await db()
+    .from("streams")
+    .update({ chat_enabled: enabled })
+    .eq("event_id", eventId)
+    .eq("is_live", true);
+  if (error) {
+    console.error("[stream] chat toggle failed:", error.message);
+    return { error: "Couldn't change the chat setting. Try again." };
+  }
+
+  revalidatePath(`/live/${eventId}`);
+  revalidatePath(`/live/${eventId}/chat`);
+  return { error: null };
+}
+
+export async function deleteChatMessage(fd: FormData): Promise<void> {
+  const eventId = String(fd.get("event_id") ?? "");
+  const messageId = String(fd.get("message_id") ?? "");
+  await requireEventEditor(eventId);
+  const stream = await liveStreamFor(eventId);
+  if (!stream || !messageId) return;
+
+  const { error } = await db()
+    .from("stream_messages")
+    .delete()
+    .eq("id", messageId)
+    .eq("stream_id", stream.id);
+  if (error) throw new Error("Couldn't remove that message.");
+
+  revalidatePath(`/live/${eventId}/chat`);
+}
+
+// Blocks whoever sent this message from chatting again and removes
+// everything they have said on this stream.
+export async function blockChatSender(fd: FormData): Promise<void> {
+  const eventId = String(fd.get("event_id") ?? "");
+  const messageId = String(fd.get("message_id") ?? "");
+  const { user } = await requireEventEditor(eventId);
+  const stream = await liveStreamFor(eventId);
+  if (!stream || !messageId) return;
+
+  const supabase = db();
+  const { data: message } = await supabase
+    .from("stream_messages")
+    .select("sender")
+    .eq("id", messageId)
+    .eq("stream_id", stream.id)
+    .maybeSingle<{ sender: string }>();
+  if (!message) return;
+
+  const { error: blockError } = await supabase
+    .from("stream_chat_blocks")
+    .upsert({ sender: message.sender, created_by: user.id }, { onConflict: "sender" });
+  if (blockError) throw new Error("Couldn't block that person.");
+
+  const { error } = await supabase
+    .from("stream_messages")
+    .delete()
+    .eq("stream_id", stream.id)
+    .eq("sender", message.sender);
+  if (error) throw new Error("They are blocked, but their messages couldn't be removed.");
+
+  revalidatePath(`/live/${eventId}/chat`);
+}

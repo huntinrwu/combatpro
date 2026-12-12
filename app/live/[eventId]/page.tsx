@@ -129,7 +129,8 @@ export default async function ControlRoomPage({
     // This event's broadcast on the stream site, if it is on right now.
     supabase
       .from("streams")
-      .select("id, youtube_video_id, started_at")
+      // "*" so this keeps working before and after the chat column exists.
+      .select("*")
       .eq("event_id", eventId)
       .eq("is_live", true)
       .maybeSingle<EventStream>(),
