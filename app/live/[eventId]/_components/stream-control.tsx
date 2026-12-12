@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useState, useTransition } from "react";
-import { ExternalLink, Video } from "lucide-react";
+import { Copy, ExternalLink, Video } from "lucide-react";
+import { toast } from "sonner";
 
 import {
   endEventStream,
@@ -20,18 +21,24 @@ import {
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
-import { STREAM_SITE_URL, type EventStream } from "@/lib/stream";
+import type { EventStream } from "@/lib/stream";
 
 const initial: StreamResult = { error: null };
 
 // Header control in the control room: paste the YouTube live link here and
-// the stream site starts showing it. The link is never entered on that site.
+// this event's page on the stream site starts showing it. The link is never
+// entered on that site.
 export function StreamControl({
   eventId,
   stream,
+  streamUrl,
+  streamQr,
 }: {
   eventId: string;
   stream: EventStream | null;
+  // This event's page on the stream site, and a QR code (SVG) for it.
+  streamUrl: string;
+  streamQr: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [startState, startAction, starting] = useActionState(startEventStream, initial);
@@ -73,25 +80,49 @@ export function StreamControl({
           </DialogDescription>
         </DialogHeader>
 
-        {stream && (
-          <div className="flex items-center gap-3">
-            {/* eslint-disable-next-line @next/next/no-img-element -- remote YouTube thumbnail */}
-            <img
-              src={`https://i.ytimg.com/vi/${stream.youtube_video_id}/mqdefault.jpg`}
-              alt=""
-              className="aspect-video w-32 rounded-md bg-black object-cover"
+        {/* This event's own stream page. The link and code never change, so
+            they can be shared or printed before the stream starts. */}
+        <div className="flex items-center gap-3 rounded-lg border border-border p-3">
+          {streamQr && (
+            // SVG produced by the qrcode library from our own URL.
+            <div
+              className="h-24 w-24 shrink-0 rounded-md bg-white p-1"
+              dangerouslySetInnerHTML={{ __html: streamQr }}
             />
+          )}
+          <div className="min-w-0 space-y-2 text-sm">
+            <p className="text-xs text-muted-foreground">
+              {stream
+                ? "Viewers watch on this event's page."
+                : "This event's stream page. Share the link or the code any time."}
+            </p>
             <a
-              href={STREAM_SITE_URL}
+              href={streamUrl}
               target="_blank"
               rel="noopener"
-              className="inline-flex items-center gap-1 text-sm underline underline-offset-4 hover:text-foreground"
+              className="flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
             >
-              Open the stream site
-              <ExternalLink className="h-3.5 w-3.5" />
+              <span className="truncate">{streamUrl.replace(/^https?:\/\//, "")}</span>
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
             </a>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(streamUrl);
+                  toast.success("Link copied");
+                } catch {
+                  toast.error("Couldn't copy. Select the link and copy it by hand.");
+                }
+              }}
+            >
+              <Copy className="h-3.5 w-3.5" />
+              Copy link
+            </Button>
           </div>
-        )}
+        </div>
 
         {stream && stream.chat_enabled !== undefined && (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm">

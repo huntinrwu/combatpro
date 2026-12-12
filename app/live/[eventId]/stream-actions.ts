@@ -8,8 +8,9 @@ import { parseYouTubeId } from "@/lib/youtube";
 
 export type StreamResult = { error: string | null };
 
-// Puts this event's YouTube broadcast on the stream site. The site shows one
-// broadcast at a time, so whatever was live before is ended first.
+// Puts this event's YouTube broadcast on its page of the stream site. Each
+// event has its own page, so other events' streams are left alone; only a
+// broadcast this same event already had on is ended first.
 export async function startEventStream(
   _prev: StreamResult,
   fd: FormData,
@@ -34,7 +35,8 @@ export async function startEventStream(
   const { error: endError } = await supabase
     .from("streams")
     .update({ is_live: false, ended_at: now })
-    .eq("is_live", true);
+    .eq("is_live", true)
+    .eq("event_id", eventId);
   if (endError) {
     console.error("[stream] end previous failed:", endError.message);
     return { error: "Couldn't go live. Nothing was changed — try again." };

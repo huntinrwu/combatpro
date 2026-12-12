@@ -1,7 +1,13 @@
-// The public site that plays the fight. It reads the `streams` table in this
-// same database and shows whichever row is live.
+// The public site that plays the fights. It reads the `streams` table in this
+// same database; every event has its own page there.
 export const STREAM_SITE_URL =
   process.env.NEXT_PUBLIC_STREAM_SITE_URL ?? "https://combatprostream.vercel.app";
+
+// The stream page for one event. Uses the event's public slug, like /e/<slug>
+// here; the stream site also accepts the event id.
+export function streamPageUrl(event: { id: string; slug: string | null }): string {
+  return `${STREAM_SITE_URL}/e/${event.slug ?? event.id}`;
+}
 
 export type EventStream = {
   id: string;
