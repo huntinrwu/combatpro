@@ -197,8 +197,51 @@ export default function MatchBoardInner({
     saveMatchBoard(eventId, next).catch(() => toast.error("Couldn't save the board."));
   }
 
-  // Set every fight again from scratch. The board as it was can be put back.
-  // With no priorities this is Auto-match; with some, fighters are lined up by them.
+  // Pair the fighters who have no opponent yet (not paired, or alone in a
+  // pairing). Bouts already on the board are left exactly as they are.
+  function autoMatch() {
+    const before = board;
+    const booked = new Set(board.pairs.filter((p) => p[0] && p[1]).flat());
+    const { pairs: added } = arrangeFighters(
+      candidates.filter((c) => !booked.has(c.id)),
+      settings,
+    );
+    setPicked(null);
+    if (added.length === 0) {
+      toast("No new bouts. No one left can be matched within the rules.");
+      return;
+    }
+    const matched = new Set(added.flat());
+    const next: Board = {
+      priorities: board.priorities,
+      // A fighter who was alone in a pairing moves to their new bout.
+      pairs: [...board.pairs.filter((p) => !p.some((id) => id && matched.has(id))), ...added],
+      bench: board.bench.filter((id) => !matched.has(id)),
+    };
+    commit(next);
+    toast.success(
+      `${added.length} bout${added.length === 1 ? "" : "s"} added` +
+        (next.bench.length > 0 ? `, ${next.bench.length} not paired` : ""),
+      { action: { label: "Undo", onClick: () => commit(before) } },
+    );
+  }
+
+  // Take every pairing apart, to start again.
+  function unpairAll() {
+    const before = board;
+    setPicked(null);
+    commit({
+      priorities: [],
+      pairs: [],
+      bench: [...board.pairs.flat().filter((id): id is string => id != null), ...board.bench],
+    });
+    toast.success("Everyone unpaired", {
+      action: { label: "Undo", onClick: () => commit(before) },
+    });
+  }
+
+  // Set every fight again from scratch, lined up by the priorities picked (or
+  // by Auto-match when the last one is switched off). Undo puts the board back.
   function arrange(priorities: MatchKey[]) {
     const before = board;
     const next = fresh(candidates, settings, priorities);
@@ -489,7 +532,7 @@ export default function MatchBoardInner({
       </Dialog>
       <div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button type="button" size="sm" className="mr-2" onClick={() => arrange([])}>
+          <Button type="button" size="sm" className="mr-2" onClick={autoMatch}>
             <Wand2 className="h-3.5 w-3.5" />
             Auto-match
           </Button>
@@ -516,11 +559,17 @@ export default function MatchBoardInner({
               </button>
             );
           })}
+          {board.pairs.length > 0 && (
+            <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={unpairAll}>
+              Unpair all
+            </Button>
+          )}
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
-          Auto-match sets every fight within the rules for this event, then pairs near misses and
-          flags them. The other buttons sort fighters in the order you pick and pair neighbours,
-          still within the rules. Anyone without a sensible opponent is left unpaired. Afterwards, drag a
+          Auto-match pairs the fighters who have no opponent yet, within the rules for this event,
+          then pairs near misses and flags them. Bouts already here are left alone. The other
+          buttons redo the whole board: they sort fighters in the order you pick and pair
+          neighbours, still within the rules. Anyone without a sensible opponent is left unpaired. Drag a
           fighter to move them (or tap one, then tap where they should go), and drag the handle on
           the left to move a bout up or down.
           {canEdit &&
