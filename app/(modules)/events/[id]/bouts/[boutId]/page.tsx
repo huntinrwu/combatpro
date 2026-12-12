@@ -18,14 +18,19 @@ import { PursesCard } from "./_components/purses-card";
 import { ResultCard } from "./_components/result-card";
 import { RulesetCard } from "./_components/ruleset-card";
 import { ScorecardsSummary } from "./_components/scorecards-summary";
+import { setBoutScoring } from "../../../actions";
 import { loadEventDetail } from "../../_lib/event-detail";
 import { db } from "@/lib/db/client";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { NativeSelect } from "@/components/ui/native-select";
 import { weightClassFor, weightClassMatch } from "@/lib/weight-classes";
 import {
   BOUT_METHODS,
+  DEFAULT_SCORING_MODE,
   EVENT_ROLE_LABELS,
+  SCORING_MODES,
   fighterClearanceSummary,
   suggestResultFromScorecards,
   type BoutCornerman,
@@ -161,6 +166,8 @@ export default async function BoutDetailPage({
 
   const isLive = event.current_bout_id === bout.id;
   const isDone = Boolean(bout.result);
+  // A non-scoring bout (an exhibition, say) has no judges' scorecards.
+  const scored = bout.scoring_mode !== "non_scoring";
 
   const worstMedical: ClearanceStatus =
     redClearance?.worstStatus === "expired" || blueClearance?.worstStatus === "expired"
@@ -238,6 +245,7 @@ export default async function BoutDetailPage({
         isLive={isLive}
         isDone={isDone}
         judges={judges}
+        scored={scored}
       />
 
       <RulesetCard
@@ -345,15 +353,41 @@ export default async function BoutDetailPage({
           <CardTitle className="flex items-center gap-2 text-base">
             <Gavel className="h-4 w-4" />
             Judges&apos; scorecards
-            {judges.length > 0 && (
+            {scored && judges.length > 0 && (
               <span className="ml-2 text-xs font-normal text-muted-foreground">
                 {judges.length} judge{judges.length === 1 ? "" : "s"}
               </span>
             )}
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          {judges.length === 0 ? (
+        <CardContent className="space-y-4">
+          <form action={setBoutScoring} className="flex flex-wrap items-center gap-2">
+            <input type="hidden" name="event_id" value={event.id} />
+            <input type="hidden" name="bout_id" value={bout.id} />
+            <label htmlFor="bout_scoring_mode" className="text-xs text-muted-foreground">
+              Scoring for this bout
+            </label>
+            <NativeSelect
+              id="bout_scoring_mode"
+              name="scoring_mode"
+              className="w-auto"
+              defaultValue={bout.scoring_mode ?? event.scoring_mode ?? DEFAULT_SCORING_MODE}
+            >
+              {SCORING_MODES.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </NativeSelect>
+            <Button type="submit" size="sm" variant="outline">
+              Save
+            </Button>
+          </form>
+          {!scored ? (
+            <p className="text-sm text-muted-foreground">
+              This bout is not scored. No judges&apos; scorecards are kept for it.
+            </p>
+          ) : judges.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No judges on the event roster.{" "}
               <Link

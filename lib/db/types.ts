@@ -164,6 +164,9 @@ export type EventRow = {
   public_bouts: boolean;
   // Per-event matchmaking rules; read through parseMatchmaking().
   matchmaking: unknown;
+  // How bouts on this event are scored. New bouts start with it; a bout can
+  // still differ. Missing until migration 0055 is applied.
+  scoring_mode?: ScoringMode | null;
   commission_id: string | null;
   sanctioning_body_id: string | null;
   status: EventStatus;
@@ -218,7 +221,15 @@ export function makeEventSlug(name: string, eventDate: string, id: string): stri
   return `${base}-${id.slice(0, 6)}`;
 }
 
-export type ScoringMode = "10_point_must" | "points_based";
+// "non_scoring": no judges' scorecards are kept (exhibitions, some smokers).
+export type ScoringMode = "10_point_must" | "points_based" | "non_scoring";
+
+// What a bout is scored by when neither it nor its event says.
+export const DEFAULT_SCORING_MODE: ScoringMode = "10_point_must";
+
+export function parseScoringMode(raw: unknown): ScoringMode | null {
+  return raw === "10_point_must" || raw === "points_based" || raw === "non_scoring" ? raw : null;
+}
 
 export type BoutClass = "pro" | "amateur";
 
@@ -276,6 +287,7 @@ export const EVENT_STATUSES: EventStatus[] = ["draft", "scheduled", "complete", 
 export const SCORING_MODES: { value: ScoringMode; label: string }[] = [
   { value: "10_point_must", label: "10-point must (boxing / MMA / kickboxing)" },
   { value: "points_based", label: "Points-based (wrestling / BJJ)" },
+  { value: "non_scoring", label: "Non-scoring (exhibition, no judges' scores)" },
 ];
 
 export type EventOfficial = {

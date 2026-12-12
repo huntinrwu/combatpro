@@ -3,7 +3,7 @@ import type { Bout, Fighter, Official } from "@/lib/db/types";
 
 export type ScoringJudge = Pick<Official, "id" | "full_name">;
 
-type ScoringBoutRow = Pick<Bout, "event_id" | "rounds"> & {
+type ScoringBoutRow = Pick<Bout, "event_id" | "rounds" | "scoring_mode"> & {
   red: Pick<Fighter, "full_name"> | null;
   blue: Pick<Fighter, "full_name"> | null;
   event: { judges: { official: ScoringJudge | null }[] } | null;
@@ -17,7 +17,7 @@ export async function loadScoringBout(boutId: string) {
   const { data } = await db()
     .from("bouts")
     .select(
-      "event_id, rounds, red:fighters!red_corner_fighter_id(full_name), blue:fighters!blue_corner_fighter_id(full_name), event:events!bouts_event_id_fkey(judges:event_officials(official:officials(id, full_name)))",
+      "event_id, rounds, scoring_mode, red:fighters!red_corner_fighter_id(full_name), blue:fighters!blue_corner_fighter_id(full_name), event:events!bouts_event_id_fkey(judges:event_officials(official:officials(id, full_name)))",
     )
     .eq("id", boutId)
     .eq("event.judges.event_role", "judge")
@@ -29,6 +29,8 @@ export async function loadScoringBout(boutId: string) {
   return {
     eventId: row.event_id,
     rounds: row.rounds,
+    // A non-scoring bout has no scorecards to fill in or show.
+    scored: row.scoring_mode !== "non_scoring",
     redName: row.red?.full_name ?? null,
     blueName: row.blue?.full_name ?? null,
     judges: (row.event?.judges ?? [])

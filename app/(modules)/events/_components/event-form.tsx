@@ -12,6 +12,8 @@ import {
   EVENT_STATUSES,
   EVENT_TYPES,
   EVENT_TYPE_LABELS,
+  DEFAULT_SCORING_MODE,
+  SCORING_MODES,
   SPORTS,
   type Commission,
   type EventRow,
@@ -106,6 +108,24 @@ export function EventForm({
               {EVENT_STATUSES.map((s) => (
                 <option key={s} value={s} className="capitalize">
                   {s}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+          <FormField
+            label="Scoring"
+            htmlFor="scoring_mode"
+            hint="Every bout on this event uses this. A single bout can still be changed, for example an exhibition."
+            className="md:col-span-2"
+          >
+            <NativeSelect
+              id="scoring_mode"
+              name="scoring_mode"
+              defaultValue={defaults?.scoring_mode ?? DEFAULT_SCORING_MODE}
+            >
+              {SCORING_MODES.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
                 </option>
               ))}
             </NativeSelect>

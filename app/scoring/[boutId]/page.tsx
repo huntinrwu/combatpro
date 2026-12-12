@@ -47,6 +47,7 @@ export default async function JudgeScoringPage({
   ]);
 
   if (!bout) notFound();
+  if (!bout.scored) return <NotScored />;
 
   const { judges } = bout;
   const judgeIds = judges.map((j) => j.id);
@@ -291,6 +292,17 @@ function CornerBlock({
           </option>
         ))}
       </NativeSelect>
+    </div>
+  );
+}
+
+function NotScored() {
+  return (
+    <div className="mx-auto w-full max-w-md px-4 py-16 text-center">
+      <h1 className="font-heading text-2xl font-semibold">This bout is not scored</h1>
+      <p className="mt-2 text-sm text-muted-foreground">
+        It is set to non-scoring, so there are no scorecards to fill in.
+      </p>
     </div>
   );
 }
