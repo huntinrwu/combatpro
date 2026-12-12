@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { saveFighterNotes, saveMatchBoard } from "../../fighters/actions";
-import { GripVertical, Plus, StickyNote } from "lucide-react";
+import { GripVertical, Plus, StickyNote, Wand2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,8 +20,6 @@ import { FormField } from "@/components/form-field";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
-  MATCH_KEYS,
-  MATCH_KEY_LABELS,
   arrangeFighters,
   pairFlags,
   parseBoard,
@@ -37,9 +35,9 @@ type Target =
   | { type: "slot"; pair: number; side: 0 | 1 }
   | { type: "bench" };
 
-function fresh(candidates: Candidate[], priorities: MatchKey[], s: MatchmakingSettings): Board {
-  const { pairs, unpaired } = arrangeFighters(candidates, priorities, s);
-  return { priorities, pairs, bench: unpaired };
+function fresh(candidates: Candidate[], s: MatchmakingSettings): Board {
+  const { pairs, unpaired } = arrangeFighters(candidates, s);
+  return { priorities: [], pairs, bench: unpaired };
 }
 
 // The saved board can be older than the roster: drop fighters who have left
@@ -79,8 +77,8 @@ function boutHref(eventId: string, a: Candidate, b: Candidate): string {
 }
 
 // The matchmaking board: fighters who still need an opponent, lined up in
-// pairs. The matchmaker picks what to line them up by, then drags (or taps)
-// fighters between pairings. The arrangement is kept in this browser until
+// pairs. Auto-match sets the fights in one click; the matchmaker then drags
+// (or taps) fighters between pairings and moves bouts up and down. The arrangement is kept in this browser until
 // the bouts are created.
 export default function MatchBoardInner({
   eventId,
@@ -98,7 +96,7 @@ export default function MatchBoardInner({
 }) {
   const storageKey = `combatpro-matchboard-${eventId}`;
   const [saved, setSaved] = useState<Board>(
-    () => savedBoard ?? load(storageKey) ?? fresh(candidates, [], settings),
+    () => savedBoard ?? load(storageKey) ?? fresh(candidates, settings),
   );
   // Suggestions are only shown to the public once the matchmaker has saved a board.
   const [published, setPublished] = useState(savedBoard != null);
@@ -196,15 +194,18 @@ export default function MatchBoardInner({
     saveMatchBoard(eventId, next).catch(() => toast.error("Couldn't save the board."));
   }
 
-  function togglePriority(key: MatchKey | null) {
-    const priorities =
-      key === null
-        ? []
-        : board.priorities.includes(key)
-          ? board.priorities.filter((k) => k !== key)
-          : [...board.priorities, key];
+  // Set every fight again from scratch. The board as it was can be put back.
+  function autoMatch() {
+    const before = board;
+    const next = fresh(candidates, settings);
     setPicked(null);
-    commit(fresh(candidates, priorities, settings));
+    commit(next);
+    const bouts = next.pairs.length;
+    toast.success(
+      `${bouts} bout${bouts === 1 ? "" : "s"} set` +
+        (next.bench.length > 0 ? `, ${next.bench.length} not paired` : ""),
+      { action: { label: "Undo", onClick: () => commit(before) } },
+    );
   }
 
   function move(id: string, target: Target) {
@@ -352,6 +353,13 @@ export default function MatchBoardInner({
         <div className="truncate text-xs text-muted-foreground">
           {[c.gender === "female" ? "Female" : c.gender === "male" ? "Male" : null, c.age != null ? `age ${c.age}` : null, weight].filter(Boolean).join(" · ") ||
             "No details yet"}
+          {/* Without these the fighter is never auto-matched, so say so. */}
+          {!c.gender && (
+            <span className="ml-1.5 text-amber-700 dark:text-amber-400">No gender set</span>
+          )}
+          {!weight && (
+            <span className="ml-1.5 text-amber-700 dark:text-amber-400">No weight set</span>
+          )}
         </div>
         <div className="truncate text-xs text-muted-foreground">
           {c.competingAs === "pro" && (
@@ -416,11 +424,6 @@ export default function MatchBoardInner({
     );
   }
 
-  const chip =
-    "inline-flex h-7 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors";
-  const chipOn = "border-foreground bg-foreground text-background";
-  const chipOff = "border-border text-muted-foreground hover:bg-muted hover:text-foreground";
-
   const editingFighter = editing ? byId.get(editing) : undefined;
 
   return (
@@ -473,40 +476,15 @@ export default function MatchBoardInner({
         </DialogContent>
       </Dialog>
       <div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-xs text-muted-foreground">Match by</span>
-          {MATCH_KEYS.map((key) => {
-            const pos = board.priorities.indexOf(key);
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={pos >= 0}
-                onClick={() => togglePriority(key)}
-                className={cn(chip, pos >= 0 ? chipOn : chipOff)}
-              >
-                {pos >= 0 && board.priorities.length > 1 && (
-                  <span className="tabular-nums opacity-70">{pos + 1}</span>
-                )}
-                {MATCH_KEY_LABELS[key]}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            aria-pressed={board.priorities.length === 0}
-            onClick={() => togglePriority(null)}
-            className={cn(chip, board.priorities.length === 0 ? chipOn : chipOff)}
-          >
-            No priority
-          </button>
-        </div>
+        <Button type="button" size="sm" onClick={autoMatch}>
+          <Wand2 className="h-3.5 w-3.5" />
+          Auto-match
+        </Button>
         <p className="mt-1.5 text-xs text-muted-foreground">
-          {board.priorities.length === 0
-            ? "Balanced suggestions using the rules for this event."
-            : "Fighters are lined up in the order you picked, and neighbours are paired."}{" "}
-          Drag a fighter to move them, or tap one and then tap where they should go. Drag the
-          handle on the left to move a bout up or down.
+          Auto-match sets every fight within the rules for this event, then pairs near misses and
+          flags them. Anyone without a sensible opponent is left unpaired. Afterwards, drag a
+          fighter to move them (or tap one, then tap where they should go), and drag the handle on
+          the left to move a bout up or down.
           {canEdit &&
             " Pairings here show on the public lineup page as tentative, unless the bout list is hidden."}
         </p>
