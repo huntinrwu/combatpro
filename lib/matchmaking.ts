@@ -453,10 +453,34 @@ function addEveryPossibleBout(group: number[], c: number[][], partner: number[])
 
 // ── Matchmaking board ─────────────────────────────────────────────────────
 
-// Boards saved before Auto-match could carry a "match by" order. It is still
-// read so old boards load, but nothing uses it any more.
-const MATCH_KEYS = ["gender", "age", "experience", "weight"] as const;
+// What the matchmaker can ask the board to line fighters up by, instead of
+// Auto-match. Picked in order: the first one matters most.
+export const MATCH_KEYS = ["gender", "age", "experience", "weight"] as const;
 export type MatchKey = (typeof MATCH_KEYS)[number];
+export const MATCH_KEY_LABELS: Record<MatchKey, string> = {
+  gender: "Gender",
+  age: "Age",
+  experience: "Experience",
+  weight: "Weight class",
+};
+
+function compareBy(key: MatchKey, a: Candidate, b: Candidate): number {
+  // Unknown values sort last so they don't split the fighters we can place.
+  const n = (x: number | null | undefined, y: number | null | undefined) =>
+    (x ?? Number.MAX_SAFE_INTEGER) - (y ?? Number.MAX_SAFE_INTEGER);
+  switch (key) {
+    case "gender": {
+      const rank = (c: Candidate) => (c.gender === "female" ? 0 : c.gender === "male" ? 1 : 2);
+      return rank(a) - rank(b);
+    }
+    case "age":
+      return n(a.age, b.age);
+    case "experience":
+      return a.fights - b.fights || a.wins - b.wins;
+    case "weight":
+      return n(a.sortLbs ?? a.targetWeightLbs, b.sortLbs ?? b.targetWeightLbs);
+  }
+}
 
 // Pairings the board never makes by itself. A matchmaker can still drag two
 // such fighters together; the pairing is then flagged.
@@ -484,14 +508,52 @@ function nearMissRules(s: MatchmakingSettings): MatchmakingSettings {
   return { ...s, maxWeightGapLbs: s.maxWeightGapLbs * 2, allowSameGym: true };
 }
 
-// Set the fights in one go. First the most bouts that fit the event's rules,
-// as close as they can be. Then the fighters left over are paired where they
-// are a near miss; the board flags those. Anyone still without a sensible
-// opponent is left unpaired rather than thrown into a bad fight.
+// Set the fights in one go. Either way the event's rules are followed, near
+// misses are flagged by the board, and anyone without a sensible opponent is
+// left unpaired rather than thrown into a bad fight.
+//
+// With no priorities (Auto-match): the most bouts that fit the rules, as close
+// as they can be, then the fighters left over are paired where they are a
+// near miss.
+//
+// With priorities: the fighters are sorted by them, in order, and each is
+// paired with the next fighter down the line they are allowed to fight. This
+// follows the matchmaker's order, so it can make fewer bouts than Auto-match.
 export function arrangeFighters(
   candidates: Candidate[],
   settings: MatchmakingSettings,
+  priorities: MatchKey[] = [],
 ): Arrangement {
+  if (priorities.length > 0) {
+    const sorted = [...candidates].sort((a, b) => {
+      for (const key of priorities) {
+        const d = compareBy(key, a, b);
+        if (d !== 0) return d;
+      }
+      return a.name.localeCompare(b.name);
+    });
+    const nearMiss = nearMissRules(settings);
+    const used = new Set<string>();
+    const pairs: [string, string][] = [];
+    const unpaired: string[] = [];
+    for (let i = 0; i < sorted.length; i++) {
+      const a = sorted[i];
+      if (used.has(a.id)) continue;
+      used.add(a.id);
+      const later = sorted.slice(i + 1).filter((c) => !used.has(c.id));
+      const b =
+        later.find((c) => !blockedReason(a, c, settings)) ??
+        later.find((c) => !blockedReason(a, c, nearMiss));
+      if (b) {
+        used.add(b.id);
+        pairs.push([a.id, b.id]);
+      } else {
+        unpaired.push(a.id);
+      }
+    }
+    return { pairs, unpaired };
+  }
+
   const solve = (pool: Candidate[], rules: MatchmakingSettings): [Candidate, Candidate][] =>
     bestMatching(pool.length, (i, j) =>
       blockedReason(pool[i], pool[j], rules) ? null : pair(pool[i], pool[j]).score,
