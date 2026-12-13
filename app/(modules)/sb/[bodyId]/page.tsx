@@ -23,8 +23,10 @@ import { fmtDateShortWithDay as fmtEventDate } from "@/lib/format-utils";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IconSummaryTile as SummaryTile } from "@/components/summary-tile";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import {
   fighterClearanceSummary,
   fmtMoney,
@@ -65,11 +67,20 @@ const MEDICAL_STATUS_RANK: Record<string, number> = {
 
 export default async function SbDashboardPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ bodyId: string }>;
+  searchParams: Promise<{
+    sort?: string;
+    sort2?: string;
+    sort3?: string;
+    sort4?: string;
+    sort5?: string;
+  }>;
 }) {
   await requireModuleAccess("sb");
   const { bodyId } = await params;
+  const sp = await searchParams;
   const supabase = db();
 
   // None of these depend on each other — fetch the body alongside its
@@ -279,6 +290,66 @@ export default async function SbDashboardPage({
       return ad.localeCompare(bd);
     });
 
+  const cardSize = (e: SbEvent) => (boutsByEvent.get(e.id) ?? []).length;
+  // Upcoming runs soonest first, past runs newest first.
+  const upcomingSorts: SortOption<SbEvent>[] = [
+    { key: "date", label: "Date", value: (e) => e.event_date },
+    { key: "name", label: "Name", value: (e) => e.name },
+    { key: "status", label: "Status", value: (e) => e.status },
+    { key: "promoter", label: "Promoter", value: (e) => e.promoter },
+    { key: "bouts", label: "Bouts", value: cardSize, desc: true },
+  ];
+  const upcomingSort = pickSort(sp.sort, upcomingSorts);
+  const upcomingList = upcomingSort.apply(upcomingEvents);
+
+  const pastSorts: SortOption<SbEvent>[] = [
+    { ...upcomingSorts[0]!, desc: true },
+    ...upcomingSorts.slice(1),
+  ];
+  const pastSort = pickSort(sp.sort2, pastSorts);
+  const pastList = pastSort.apply(pastEvents);
+
+  // Already worst medical status first (soonest next event breaking ties), so
+  // sorting by status again changes nothing: that is the default.
+  const poolSorts: SortOption<(typeof fighterRows)[number]>[] = [
+    {
+      key: "medical",
+      label: "Medical status",
+      value: (r) => MEDICAL_STATUS_RANK[r.summary.worstStatus],
+      desc: true,
+    },
+    { key: "name", label: "Name", value: (r) => r.fighter.full_name },
+    { key: "next", label: "Next event", value: (r) => r.nextEventDate },
+    { key: "sport", label: "Sport", value: (r) => r.fighter.primary_sport },
+  ];
+  const poolSort = pickSort(sp.sort3, poolSorts);
+  const poolList = poolSort.apply(fighterRows);
+
+  const officialRows = officialLinks
+    .map((l) => ({ link: l, official: officialLookup.get(l.official_id) }))
+    .sort((a, b) => {
+      const an = a.official?.full_name ?? "";
+      const bn = b.official?.full_name ?? "";
+      return an.localeCompare(bn);
+    });
+  const officialSorts: SortOption<(typeof officialRows)[number]>[] = [
+    // A link whose official is missing has no name. The single space keeps it
+    // at the top, where it was, instead of dropping to the end as a blank.
+    { key: "name", label: "Name", value: (r) => r.official?.full_name ?? " " },
+    { key: "status", label: "Status", value: (r) => r.link.status },
+    { key: "level", label: "Level", value: (r) => r.link.level },
+    { key: "state", label: "Home state", value: (r) => r.official?.home_state },
+  ];
+  const officialSort = pickSort(sp.sort4, officialSorts);
+  const officialList = officialSort.apply(officialRows);
+
+  const ruleSorts: SortOption<(typeof bodyRules)[number]>[] = [
+    { key: "sport", label: "Sport", value: (r) => r.sport },
+    { key: "name", label: "Name", value: (r) => r.name },
+  ];
+  const ruleSort = pickSort(sp.sort5, ruleSorts);
+  const ruleList = ruleSort.apply(bodyRules);
+
   return (
     <>
       <div>
@@ -376,6 +447,11 @@ export default async function SbDashboardPage({
                 <CalendarDays className="h-4 w-4" />
                 Upcoming sanctioned events
               </CardTitle>
+              {upcomingEvents.length > 1 && (
+                <CardAction>
+                  <SortControl {...upcomingSort.control} />
+                </CardAction>
+              )}
             </CardHeader>
             <CardContent>
               {upcomingEvents.length === 0 ? (
@@ -384,7 +460,7 @@ export default async function SbDashboardPage({
                 </p>
               ) : (
                 <ul className="divide-y divide-border/60">
-                  {upcomingEvents.map((e) => (
+                  {upcomingList.map((e) => (
                     <EventRowLine
                       key={e.id}
                       event={e}
@@ -458,10 +534,15 @@ export default async function SbDashboardPage({
                   <Trophy className="h-4 w-4" />
                   Recent events
                 </CardTitle>
+                {pastEvents.length > 1 && (
+                  <CardAction>
+                    <SortControl {...pastSort.control} paramName="sort2" />
+                  </CardAction>
+                )}
               </CardHeader>
               <CardContent>
                 <ul className="divide-y divide-border/60">
-                  {pastEvents.slice(0, 8).map((e) => (
+                  {pastList.slice(0, 8).map((e) => (
                     <EventRowLine
                       key={e.id}
                       event={e}
@@ -481,6 +562,11 @@ export default async function SbDashboardPage({
                 <Users className="h-4 w-4" />
                 Fighter pool
               </CardTitle>
+              {fighterRows.length > 1 && (
+                <CardAction>
+                  <SortControl {...poolSort.control} paramName="sort3" />
+                </CardAction>
+              )}
             </CardHeader>
             <CardContent>
               {fighterRows.length === 0 ? (
@@ -489,7 +575,7 @@ export default async function SbDashboardPage({
                 </p>
               ) : (
                 <ul className="divide-y divide-border/60">
-                  {fighterRows.map(({ fighter, summary, nextEventDate }) => (
+                  {poolList.map(({ fighter, summary, nextEventDate }) => (
                     <li key={fighter.id} className="py-2">
                       <Link
                         href={`/fighters/${fighter.id}#medical`}
@@ -525,6 +611,11 @@ export default async function SbDashboardPage({
                 <Users className="h-4 w-4" />
                 Officials ({officialLinks.length})
               </CardTitle>
+              {officialLinks.length > 1 && (
+                <CardAction>
+                  <SortControl {...officialSort.control} paramName="sort4" />
+                </CardAction>
+              )}
             </CardHeader>
             <CardContent>
               {officialLinks.length === 0 ? (
@@ -534,14 +625,7 @@ export default async function SbDashboardPage({
                 </p>
               ) : (
                 <ul className="divide-y divide-border/60">
-                  {officialLinks
-                    .map((l) => ({ link: l, official: officialLookup.get(l.official_id) }))
-                    .sort((a, b) => {
-                      const an = a.official?.full_name ?? "";
-                      const bn = b.official?.full_name ?? "";
-                      return an.localeCompare(bn);
-                    })
-                    .map(({ link, official: o }) => {
+                  {officialList.map(({ link, official: o }) => {
                       const statusTone =
                         link.status === "active"
                           ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
@@ -587,6 +671,11 @@ export default async function SbDashboardPage({
                 <BookOpenText className="h-4 w-4" />
                 Rulesets ({bodyRules.length})
               </CardTitle>
+              {bodyRules.length > 1 && (
+                <CardAction>
+                  <SortControl {...ruleSort.control} paramName="sort5" />
+                </CardAction>
+              )}
               {session?.isStaff && (
                 <Button
                   size="sm"
@@ -605,7 +694,7 @@ export default async function SbDashboardPage({
                 <p className="text-sm text-muted-foreground">No rulesets yet.</p>
               ) : (
                 <ul className="divide-y divide-border/60">
-                  {bodyRules.map((r) => (
+                  {ruleList.map((r) => (
                     <li key={r.id} className="py-2">
                       <Link
                         href={`/rules/${r.id}`}

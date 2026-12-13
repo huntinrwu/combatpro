@@ -11,9 +11,11 @@ import { Button } from "@/components/ui/button";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { eventOwnerScope } from "@/lib/auth/event-scope";
 import { canCreateEvents } from "@/lib/auth/roles";
+import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
 import { KanbanBoard } from "@/components/views/kanban";
 import { CardGrid, CompactList, TableShell, TileGrid } from "@/components/views/containers";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { pickView } from "@/lib/view-mode";
 import { EVENT_STATUSES, EVENT_TYPE_LABELS, type EventRow } from "@/lib/db/types";
 
@@ -27,7 +29,7 @@ const VIEWS = [
   "timeline",
 ] as const;
 
-type Search = { view?: string };
+type Search = { view?: string; sort?: string };
 
 // Only the columns the list views render.
 type EventListRow = Pick<
@@ -51,8 +53,21 @@ export default async function EventsListPage({
 }) {
   const viewer = await requireModuleAccess("events");
   const ownerScope = eventOwnerScope(viewer);
-  const { view: rawView } = await searchParams;
+  const { view: rawView, sort: rawSort } = await searchParams;
   const view = pickView(rawView, VIEWS);
+
+  // The first is the default: newest date first, as the query returns them.
+  const sorts: SortOption<EventListRow>[] = [
+    { key: "date", label: "Date", value: (e) => e.event_date, desc: true },
+    { key: "name", label: "Name", value: (e) => e.name },
+    { key: "promoter", label: "Promoter", value: (e) => e.promoter },
+    { key: "sport", label: "Sport", value: (e) => e.primary_sport },
+    { key: "city", label: "City", value: (e) => e.city },
+    { key: "state", label: "State", value: (e) => e.state },
+  ];
+  const sort = pickSort(rawSort, sorts);
+  // The calendar and timeline are laid out by date, so sorting does not apply.
+  const sortable = view !== "calendar" && view !== "timeline";
 
   // Scheduled events whose date has passed are closed before the list is read,
   // so what is shown here is always current (a daily cron covers other pages).
@@ -68,7 +83,8 @@ export default async function EventsListPage({
     getSessionUser(),
   ]);
   const canCreate = session ? canCreateEvents(session.approvedRoles, session.isStaff) : false;
-  const list = (events ?? []) as EventListRow[];
+  const all = (events ?? []) as EventListRow[];
+  const list = sort.apply(all);
 
   return (
     <>
@@ -78,6 +94,7 @@ export default async function EventsListPage({
           <p className="mt-1 text-sm text-muted-foreground">Cards, bouts, weigh-ins.</p>
         </div>
         <div className="flex items-center gap-2">
+          {sortable && <SortControl {...sort.control} />}
           <ViewSwitcher views={[...VIEWS]} current={view} />
           {canCreate && (
             <Button
@@ -106,7 +123,7 @@ export default async function EventsListPage({
         <>
           {(view === "list" || view === "card" || view === "grid" || view === "compact") && (
             <div className="space-y-8">
-              {sectionsOf(list).map((section) => (
+              {sectionsOf(list, sort.param === null).map((section) => (
                 <section key={section.title}>
                   <h2 className="mb-3 flex items-baseline gap-2 font-heading text-lg font-semibold">
                     {section.title}
@@ -123,8 +140,8 @@ export default async function EventsListPage({
             </div>
           )}
           {view === "kanban" && <KanbanView events={list} />}
-          {view === "calendar" && <CalendarView events={list} />}
-          {view === "timeline" && <TimelineView events={list} />}
+          {view === "calendar" && <CalendarView events={all} />}
+          {view === "timeline" && <TimelineView events={all} />}
         </>
       )}
     </>
@@ -132,12 +149,17 @@ export default async function EventsListPage({
 }
 
 // Split the list so what's coming up is never buried under what's done.
-// Events arrive newest-first; upcoming ones are flipped to soonest-first.
-function sectionsOf(events: EventListRow[]): { title: string; events: EventListRow[] }[] {
+// By default events arrive newest-first and upcoming ones are flipped to
+// soonest-first. Once a sort is picked, every section follows it as is.
+function sectionsOf(
+  events: EventListRow[],
+  defaultOrder: boolean,
+): { title: string; events: EventListRow[] }[] {
   const by = (status: EventListRow["status"]) => events.filter((e) => e.status === status);
+  const soonestFirst = (rows: EventListRow[]) => (defaultOrder ? rows.reverse() : rows);
   return [
-    { title: "Upcoming", events: by("scheduled").reverse() },
-    { title: "Drafts", events: by("draft").reverse() },
+    { title: "Upcoming", events: soonestFirst(by("scheduled")) },
+    { title: "Drafts", events: soonestFirst(by("draft")) },
     { title: "Past", events: by("complete") },
     { title: "Canceled", events: by("canceled") },
   ].filter((s) => s.events.length > 0);

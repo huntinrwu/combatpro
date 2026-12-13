@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LedgerList, LedgerRow } from "@/components/ui/ledger-list";
 import { SummaryTile } from "@/components/summary-tile";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -39,12 +41,15 @@ import { eventOwnerScope } from "@/lib/auth/event-scope";
 
 export default async function VendorDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string }>;
 }) {
   const viewer = await requireModuleAccess("vendors");
   const ownerScope = eventOwnerScope(viewer);
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = db();
 
   const [{ data: vendor }, { data: ledger }] = await Promise.all([
@@ -80,6 +85,20 @@ export default async function VendorDetailPage({
     | "reference"
     | "notes"
   > & { event: Pick<EventRow, "id" | "name" | "event_date"> | null })[];
+
+  // The query returns newest payment first with unpaid entries last, which is
+  // what the first option gives back. The totals below keep reading `entries`
+  // in that order.
+  const entrySorts: SortOption<(typeof entries)[number]>[] = [
+    { key: "paid", label: "Date paid", value: (e) => e.received_at, desc: true },
+    { key: "amount", label: "Amount", value: (e) => num(e.amount), desc: true },
+    { key: "label", label: "Description", value: (e) => e.label },
+    { key: "event", label: "Event", value: (e) => e.event?.name },
+    { key: "event_date", label: "Event date", value: (e) => e.event?.event_date, desc: true },
+    { key: "method", label: "Payment method", value: (e) => paymentMethodLabel(e.payment_method) },
+  ];
+  const entrySort = pickSort(sp.sort, entrySorts);
+  const entryList = entrySort.apply(entries);
 
   const eventIds = Array.from(new Set(entries.map((e) => e.event_id)));
 
@@ -315,9 +334,10 @@ export default async function VendorDetailPage({
           title="Payment history"
           count={entries.length}
           icon={CalendarClock}
+          action={entries.length > 1 ? <SortControl {...entrySort.control} /> : undefined}
           empty="No expenses tagged to this vendor yet. On any event's Financials tab, pick this vendor when adding an expense."
         >
-          {entries.map((e) => {
+          {entryList.map((e) => {
             const evt = e.event;
             const pm = paymentMethodLabel(e.payment_method);
             return (

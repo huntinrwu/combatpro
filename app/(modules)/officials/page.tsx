@@ -6,9 +6,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
 import { KanbanBoard } from "@/components/views/kanban";
 import { CardGrid, CompactList, TableShell, TileGrid } from "@/components/views/containers";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { initials } from "@/lib/text-utils";
 import { pickView } from "@/lib/view-mode";
 import {
@@ -28,6 +30,7 @@ type Search = {
   state?: string;
   status?: string;
   view?: string;
+  sort?: string;
 };
 
 // Only the columns the views render or the search filter reads.
@@ -70,8 +73,20 @@ export default async function OfficialsListPage({
     state = "",
     status = "",
     view: rawView,
+    sort: rawSort,
   } = await searchParams;
   const view = pickView(rawView, VIEWS);
+
+  // The first is the default: by name, as the query returns them.
+  const sorts: SortOption<OfficialRow>[] = [
+    { key: "name", label: "Name", value: (o) => o.full_name },
+    { key: "role", label: "Role", value: (o) => o.roles.join(", ") },
+    { key: "sport", label: "Sport", value: (o) => o.sports.join(", ") },
+    { key: "state", label: "State", value: (o) => o.home_state },
+    { key: "since", label: "Active since", value: (o) => o.active_since },
+    { key: "status", label: "Status", value: (o) => o.is_active, desc: true },
+  ];
+  const sort = pickSort(rawSort, sorts);
 
   const supabase = db();
 
@@ -95,7 +110,7 @@ export default async function OfficialsListPage({
     supabase.from("officials").select("home_state").not("home_state", "is", null),
   ]);
 
-  const filtered = ((officials ?? []) as OfficialRow[]).filter((o) => {
+  const filtered = sort.apply((officials ?? []) as OfficialRow[]).filter((o) => {
     if (!q) return true;
     const needle = q.toLowerCase();
     return (
@@ -125,6 +140,7 @@ export default async function OfficialsListPage({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
           <Button
             render={
@@ -142,6 +158,7 @@ export default async function OfficialsListPage({
         className="mb-4 grid gap-2 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]"
       >
         {view !== VIEWS[0] && <input type="hidden" name="view" value={view} />}
+        {sort.param && <input type="hidden" name="sort" value={sort.param} />}
         <label className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input

@@ -9,7 +9,10 @@ import { eventOwnerScope } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
 import { DetailRow } from "@/components/detail-row";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
+import { weightClassesForSport } from "@/lib/weight-classes";
 import { COACH_ROLE_LABELS, type Bout, type Coach, type EventRow, type Fighter, type Gym } from "@/lib/db/types";
 import { GymLogo } from "@/components/gym-logo";
 
@@ -21,14 +24,22 @@ type UpcomingRow = {
   corner: "red" | "blue";
 };
 
+type RosterRow = Pick<
+  Fighter,
+  "id" | "full_name" | "nickname" | "primary_sport" | "pro_wins" | "pro_losses" | "pro_draws" | "am_wins" | "am_losses" | "am_draws" | "weight_class"
+>;
+
 export default async function GymDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string; sort2?: string; sort3?: string }>;
 }) {
   const viewer = await requireModuleAccess("gyms");
   const ownerScope = eventOwnerScope(viewer);
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = db();
 
   const [session, { data: gym }, { data: roster }, { data: coachRows }] = await Promise.all([
@@ -56,10 +67,32 @@ export default async function GymDetailPage({
   const owners = coaches.filter((c) => c.is_owner).map((c) => c.full_name);
   const headCoaches = coaches.filter((c) => c.role === "head_coach").map((c) => c.full_name);
 
-  const rosterList = (roster ?? []) as Pick<
-    Fighter,
-    "id" | "full_name" | "nickname" | "primary_sport" | "pro_wins" | "pro_losses" | "pro_draws" | "am_wins" | "am_losses" | "am_draws" | "weight_class"
-  >[];
+  // `coaches` is already in role order with names A–Z inside each role, so
+  // sorting it by role again changes nothing: that is the default.
+  const coachSorts: SortOption<(typeof coaches)[number]>[] = [
+    { key: "role", label: "Role", value: (c) => rank(c) },
+    { key: "name", label: "Name", value: (c) => c.full_name },
+  ];
+  const coachSort = pickSort(sp.sort, coachSorts);
+  const coachList = coachSort.apply(coaches);
+
+  const rosterList = (roster ?? []) as RosterRow[];
+  const rosterSorts: SortOption<RosterRow>[] = [
+    { key: "name", label: "Name", value: (f) => f.full_name },
+    { key: "sport", label: "Sport", value: (f) => f.primary_sport },
+    {
+      key: "weight",
+      label: "Weight class",
+      value: (f) =>
+        weightClassesForSport(f.primary_sport)?.find(
+          (c) => c.name.toLowerCase() === f.weight_class?.toLowerCase(),
+        )?.upper_lbs,
+    },
+    { key: "pro", label: "Pro wins", value: (f) => f.pro_wins, desc: true },
+    { key: "am", label: "Amateur wins", value: (f) => f.am_wins, desc: true },
+  ];
+  const rosterSort = pickSort(sp.sort2, rosterSorts);
+  const sortedRoster = rosterSort.apply(rosterList);
 
   // Upcoming bouts: any registered fighter in this gym, either corner, event_date >= today.
   const today = new Date().toISOString().slice(0, 10);
@@ -107,6 +140,14 @@ export default async function GymDetailPage({
     }
     upcoming.sort((a, b) => a.event.event_date.localeCompare(b.event.event_date));
   }
+
+  const upcomingSorts: SortOption<UpcomingRow>[] = [
+    { key: "date", label: "Date", value: (u) => u.event.event_date },
+    { key: "fighter", label: "Fighter", value: (u) => u.fighter_name },
+    { key: "event", label: "Event", value: (u) => u.event.name },
+  ];
+  const upcomingSort = pickSort(sp.sort3, upcomingSorts);
+  const upcomingList = upcomingSort.apply(upcoming);
 
   return (
     <>
@@ -210,13 +251,18 @@ export default async function GymDetailPage({
             <UserCog className="h-4 w-4" />
             Coaches &amp; owners ({coaches.length})
           </CardTitle>
+          {coaches.length > 1 && (
+            <CardAction>
+              <SortControl {...coachSort.control} />
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent>
           {coaches.length === 0 ? (
             <p className="text-sm text-muted-foreground">No coaches or owners listed yet.</p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border border-border/70">
-              {coaches.map((c) => {
+              {coachList.map((c) => {
                 const fighterId = c.person?.fighters[0]?.id ?? null;
                 return (
                   <li key={c.id} className="px-3 py-2">
@@ -264,6 +310,11 @@ export default async function GymDetailPage({
             <Users className="h-4 w-4" />
             Roster ({rosterList.length})
           </CardTitle>
+          {rosterList.length > 1 && (
+            <CardAction>
+              <SortControl {...rosterSort.control} paramName="sort2" />
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent>
           {rosterList.length === 0 ? (
@@ -283,7 +334,7 @@ export default async function GymDetailPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {rosterList.map((f) => (
+                  {sortedRoster.map((f) => (
                     <tr key={f.id} className="hover:bg-muted/40">
                       <td className="px-3 py-2">
                         <Link href={`/fighters/${f.id}`} className="font-medium hover:underline">
@@ -324,6 +375,11 @@ export default async function GymDetailPage({
             <ClipboardList className="h-4 w-4" />
             Upcoming bouts
           </CardTitle>
+          {upcoming.length > 1 && (
+            <CardAction>
+              <SortControl {...upcomingSort.control} paramName="sort3" />
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent>
           {upcoming.length === 0 ? (
@@ -332,7 +388,7 @@ export default async function GymDetailPage({
             </p>
           ) : (
             <ul className="divide-y divide-border/60 rounded-lg border border-border/70">
-              {upcoming.map((u) => (
+              {upcomingList.map((u) => (
                 <li
                   key={`${u.bout_id}-${u.corner}`}
                   className="flex flex-wrap items-center gap-3 p-3 text-sm hover:bg-muted/40"

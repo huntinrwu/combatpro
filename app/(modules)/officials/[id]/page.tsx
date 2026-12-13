@@ -14,12 +14,14 @@ import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
 import { DetailRow } from "@/components/detail-row";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PersonNoBadge } from "@/components/person-no-badge";
 import { PersonRoleNav } from "@/components/person-role-nav";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { ToastedForm } from "@/components/forms/toasted-form";
 import type {
   EventOfficial,
@@ -39,11 +41,14 @@ type EnrichedAssignment = Pick<EventOfficial, "id" | "event_id" | "event_role"> 
 
 export default async function OfficialDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string; sort2?: string }>;
 }) {
   await requireModuleAccess("officials");
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = db();
 
   // Everything in one round-trip: the person number and each assignment's
@@ -101,6 +106,28 @@ export default async function OfficialDetailPage({
   const past = enriched
     .filter((a) => a.event && a.event.event_date < today)
     .sort((a, b) => b.event!.event_date.localeCompare(a.event!.event_date));
+
+  const priorSorts: SortOption<OfficialPriorEvent>[] = [
+    { key: "date", label: "Date", value: (e) => e.event_date, desc: true },
+    { key: "event", label: "Event", value: (e) => e.event_name },
+    { key: "role", label: "Role", value: (e) => e.role },
+    { key: "body", label: "Sanctioning body", value: (e) => e.sanctioning_body },
+  ];
+  const priorSort = pickSort(sp.sort, priorSorts);
+  const priorList = priorSort.apply((priorEvents ?? []) as OfficialPriorEvent[]);
+
+  // One control for both halves. By default upcoming runs soonest first and
+  // past runs newest first, which a single date sort can't say, so the default
+  // leaves each half as it is.
+  const assignmentSorts: SortOption<EnrichedAssignment>[] = [
+    { key: "default", label: "Default order", value: () => 0 },
+    { key: "date", label: "Date", value: (a) => a.event!.event_date, desc: true },
+    { key: "event", label: "Event", value: (a) => a.event!.name },
+    { key: "role", label: "Role", value: (a) => a.event_role },
+  ];
+  const assignmentSort = pickSort(sp.sort2, assignmentSorts);
+  const upcomingList = assignmentSort.apply(upcoming);
+  const pastList = assignmentSort.apply(past);
 
   return (
     <>
@@ -413,11 +440,16 @@ export default async function OfficialDetailPage({
             <History className="h-4 w-4" />
             Prior events (backfill)
           </CardTitle>
+          {priorList.length > 1 && (
+            <CardAction>
+              <SortControl {...priorSort.control} />
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent>
           <PriorEventsCard
             officialId={official.id}
-            events={(priorEvents ?? []) as OfficialPriorEvent[]}
+            events={priorList}
             canEdit={Boolean(session?.isStaff)}
           />
         </CardContent>
@@ -429,6 +461,11 @@ export default async function OfficialDetailPage({
             <ClipboardList className="h-4 w-4" />
             Assignment history
           </CardTitle>
+          {(upcoming.length > 1 || past.length > 1) && (
+            <CardAction>
+              <SortControl {...assignmentSort.control} paramName="sort2" />
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent className="space-y-6">
           {upcoming.length > 0 && (
@@ -437,7 +474,7 @@ export default async function OfficialDetailPage({
                 <CalendarClock className="h-3.5 w-3.5" />
                 Upcoming ({upcoming.length})
               </div>
-              <AssignmentList assignments={upcoming} />
+              <AssignmentList assignments={upcomingList} />
             </div>
           )}
           {past.length > 0 && (
@@ -445,7 +482,7 @@ export default async function OfficialDetailPage({
               <div className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
                 Past ({past.length})
               </div>
-              <AssignmentList assignments={past} muted />
+              <AssignmentList assignments={pastList} muted />
             </div>
           )}
           {enriched.length === 0 && (

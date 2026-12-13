@@ -6,16 +6,21 @@ import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import type { Commission, Ruleset } from "@/lib/db/types";
 
 export default async function CommissionDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string }>;
 }) {
   await requireModuleAccess("registry");
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = db();
 
   const [session, { data: commission }, { data: rulesets }] = await Promise.all([
@@ -50,6 +55,18 @@ export default async function CommissionDetailPage({
     | "rounds_non_championship"
     | "round_length_minutes"
   >[];
+  const ruleSorts: SortOption<(typeof rules)[number]>[] = [
+    { key: "sport", label: "Sport", value: (r) => r.sport },
+    { key: "name", label: "Name", value: (r) => r.name },
+    {
+      key: "rounds",
+      label: "Rounds",
+      value: (r) => r.rounds_championship ?? r.rounds_non_championship,
+      desc: true,
+    },
+  ];
+  const ruleSort = pickSort(sp.sort, ruleSorts);
+  const ruleList = ruleSort.apply(rules);
 
   return (
     <>
@@ -124,6 +141,11 @@ export default async function CommissionDetailPage({
             <BookOpenText className="h-4 w-4" />
             Rulesets ({rules.length})
           </CardTitle>
+          {rules.length > 1 && (
+            <CardAction>
+              <SortControl {...ruleSort.control} />
+            </CardAction>
+          )}
           {session?.isStaff && (
             <Button
               size="sm"
@@ -144,7 +166,7 @@ export default async function CommissionDetailPage({
             </p>
           ) : (
             <ul className="divide-y divide-border/60 rounded-lg border border-border/70">
-              {rules.map((r) => (
+              {ruleList.map((r) => (
                 <li key={r.id} className="flex items-center gap-3 p-3 text-sm hover:bg-muted/40">
                   <Badge variant="outline" className="capitalize">
                     {r.sport}

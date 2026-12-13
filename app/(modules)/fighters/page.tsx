@@ -5,9 +5,11 @@ import { db } from "@/lib/db/client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
 import { KanbanBoard } from "@/components/views/kanban";
 import { CardGrid, CompactList, TableShell, TileGrid } from "@/components/views/containers";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { pickView } from "@/lib/view-mode";
 import { fighterProRecord, initials } from "@/lib/text-utils";
 import {
@@ -27,6 +29,7 @@ const VIEWS = ["list", "card", "grid", "compact", "kanban", "gallery"] as const;
 
 type Search = {
   view?: string;
+  sort?: string;
   q?: string;
   sport?: string;
   gym?: string;
@@ -48,7 +51,7 @@ type GroupKey = (typeof GROUPS)[number]["key"];
 // Only the columns the list views render — the full row carries contact
 // info, notes, licenses etc. that this page never shows.
 const LIST_COLUMNS =
-  "id, full_name, nickname, primary_sport, weight_class, gym, gym_id, photo_url, pro_wins, pro_losses, pro_draws, am_wins, am_losses, am_draws";
+  "id, full_name, nickname, primary_sport, weight_class, gym, gym_id, photo_url, pro_wins, pro_losses, pro_draws, am_wins, am_losses, am_draws, created_at";
 
 type FighterRow = Pick<
   Fighter,
@@ -66,6 +69,7 @@ type FighterRow = Pick<
   | "am_wins"
   | "am_losses"
   | "am_draws"
+  | "created_at"
 >;
 
 function gymName(f: FighterRow, gymMap: Map<string, string>): string | null {
@@ -92,8 +96,27 @@ export default async function FightersListPage({
   const gymMap = new Map<string, string>();
   for (const g of ((gyms ?? []) as Pick<Gym, "id" | "name">[])) gymMap.set(g.id, g.name);
 
+  // The first is the default: newest added first, as the query returns them.
+  const sorts: SortOption<FighterRow>[] = [
+    { key: "added", label: "Date added", value: (f) => f.created_at, desc: true },
+    { key: "name", label: "Name", value: (f) => f.full_name },
+    { key: "gym", label: "Gym", value: (f) => gymName(f, gymMap) },
+    { key: "sport", label: "Sport", value: (f) => f.primary_sport },
+    {
+      key: "weight",
+      label: "Weight class",
+      value: (f) =>
+        weightClassesForSport(f.primary_sport)?.find(
+          (c) => c.name.toLowerCase() === f.weight_class?.toLowerCase(),
+        )?.upper_lbs,
+    },
+    { key: "fights", label: "Fights", value: (f) => totalFights(f), desc: true },
+    { key: "wins", label: "Wins", value: (f) => f.pro_wins + f.am_wins, desc: true },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+
   const all = (fighters ?? []) as FighterRow[];
-  const list = all.filter((f) => {
+  const list = sort.apply(all).filter((f) => {
     if (sp.sport && f.primary_sport !== sp.sport) return false;
     if (sp.gym && (sp.gym === "__none__" ? gymName(f, gymMap) != null : f.gym_id !== sp.gym)) return false;
     if (sp.level && defaultCompetingAs(f) !== sp.level) return false;
@@ -121,6 +144,7 @@ export default async function FightersListPage({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
           <Button
             render={
@@ -142,6 +166,7 @@ export default async function FightersListPage({
       {all.length > 0 && (
         <form className="mb-6 flex flex-wrap items-end gap-2" action="/fighters">
           {view !== VIEWS[0] && <input type="hidden" name="view" value={view} />}
+          {sort.param && <input type="hidden" name="sort" value={sort.param} />}
           <label className="min-w-48 flex-1 text-xs text-muted-foreground">
             Search
             <Input

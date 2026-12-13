@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
 import { KanbanBoard } from "@/components/views/kanban";
 import { CardGrid, CompactList, TableShell, TileGrid } from "@/components/views/containers";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { pickView } from "@/lib/view-mode";
 import { PROMOTION_SCOPES, type EventRow, type Promotion, type PromotionScope } from "@/lib/db/types";
 
@@ -24,6 +26,9 @@ type Search = {
   scope?: string;
   submitted?: string;
   view?: string;
+  sort?: string;
+  // Sort for the pending review queue.
+  sort2?: string;
 };
 
 // Only the columns the list views, filters and pending queue read.
@@ -58,6 +63,8 @@ export default async function PromotionsListPage({
     scope = "",
     submitted,
     view: rawView,
+    sort: rawSort,
+    sort2: rawSort2,
   } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
@@ -85,10 +92,37 @@ export default async function PromotionsListPage({
 
   const eventCounts = countEventsBy(events, "promotion_id");
 
-  const approved = all.filter((p) => p.status === "approved");
-  const pending = all.filter((p) => p.status === "pending");
+  // The first is the default: by name, as the query returns them.
+  const sorts: SortOption<PromotionRow>[] = [
+    { key: "name", label: "Name", value: (p) => p.name },
+    { key: "scope", label: "Scope", value: (p) => p.scope },
+    { key: "city", label: "City", value: (p) => p.city },
+    { key: "state", label: "State", value: (p) => p.home_state },
+    {
+      key: "upcoming",
+      label: "Upcoming events",
+      value: (p) => eventCounts.get(p.id)?.upcoming ?? 0,
+      desc: true,
+    },
+    {
+      key: "total",
+      label: "Total events",
+      value: (p) => eventCounts.get(p.id)?.total ?? 0,
+      desc: true,
+    },
+  ];
+  const sort = pickSort(rawSort, sorts);
+  const pendingSorts: SortOption<PromotionRow>[] = [
+    { key: "name", label: "Name", value: (p) => p.name },
+    { key: "submitted", label: "Date submitted", value: (p) => p.submitted_at, desc: true },
+    { key: "by", label: "Submitted by", value: (p) => p.submitted_by_email },
+  ];
+  const sort2 = pickSort(rawSort2, pendingSorts);
 
-  const list = approved.filter((p) => {
+  const approved = all.filter((p) => p.status === "approved");
+  const pending = sort2.apply(all.filter((p) => p.status === "pending"));
+
+  const list = sort.apply(approved).filter((p) => {
     if (state && (p.home_state ?? "").toLowerCase() !== state.toLowerCase()) return false;
     if (scope && p.scope !== scope) return false;
     if (q) {
@@ -122,6 +156,7 @@ export default async function PromotionsListPage({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
           <Button
             variant="outline"
@@ -156,6 +191,8 @@ export default async function PromotionsListPage({
         className="mb-4 grid gap-2 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-[2fr_1fr_1fr_auto]"
       >
         {view !== VIEWS[0] && <input type="hidden" name="view" value={view} />}
+        {sort.param && <input type="hidden" name="sort" value={sort.param} />}
+        {sort2.param && <input type="hidden" name="sort2" value={sort2.param} />}
         <label className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -209,6 +246,10 @@ export default async function PromotionsListPage({
             </CardTitle>
           </CardHeader>
           <CardContent>
+            {/* In the body, not the header: clicking the header folds the card. */}
+            <div className="mb-2 flex justify-end">
+              <SortControl {...sort2.control} paramName="sort2" />
+            </div>
             <ul className="divide-y divide-border/60">
               {pending.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-2">

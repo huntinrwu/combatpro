@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight, CheckCircle2, Clock, Plus } from "lucide-react";
 
@@ -5,15 +6,17 @@ import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
 import { CompactList, TableShell, TileGrid } from "@/components/views/containers";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { pickView } from "@/lib/view-mode";
 import type { Commission, SanctioningBody } from "@/lib/db/types";
 
 const VIEWS = ["list", "card", "grid", "compact"] as const;
 
-type Search = { submitted?: string; view?: string };
+type Search = { submitted?: string; view?: string; sort?: string; sort2?: string };
 
 type CommissionLite = Pick<Commission, "id" | "name" | "abbreviation" | "jurisdiction" | "state">;
 type BodyLite = Pick<
@@ -29,7 +32,7 @@ export default async function RegistryPage({
   searchParams: Promise<Search>;
 }) {
   await requireModuleAccess("registry");
-  const { submitted, view: rawView } = await searchParams;
+  const { submitted, view: rawView, sort: rawSort, sort2: rawSort2 } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
   const supabase = db();
@@ -50,8 +53,31 @@ export default async function RegistryPage({
       .order("abbreviation"),
   ]);
 
-  const commissionList = (commissions ?? []) as unknown as (CommissionLite & RuleCount)[];
-  const allBodies = (bodies ?? []) as unknown as (BodyLite & RuleCount)[];
+  // The first is the default: by state, as the query returns them.
+  const commissionSorts: SortOption<CommissionLite & RuleCount>[] = [
+    { key: "state", label: "State", value: (c) => c.state },
+    { key: "name", label: "Name", value: (c) => c.name },
+    { key: "abbr", label: "Abbreviation", value: (c) => c.abbreviation },
+    { key: "jurisdiction", label: "Jurisdiction", value: (c) => c.jurisdiction },
+    { key: "rules", label: "Rules", value: (c) => c.rulesets[0]?.count ?? 0, desc: true },
+  ];
+  const commissionSort = pickSort(rawSort, commissionSorts);
+
+  // The query orders by status, then abbreviation. Approved and pending are
+  // shown as separate groups, so abbreviation alone gives the same order.
+  const bodySorts: SortOption<BodyLite & RuleCount>[] = [
+    { key: "abbr", label: "Abbreviation", value: (b) => b.abbreviation },
+    { key: "name", label: "Name", value: (b) => b.name },
+    { key: "scope", label: "Scope", value: (b) => b.scope },
+    { key: "hq", label: "Headquarters", value: (b) => b.headquarters },
+    { key: "rules", label: "Rules", value: (b) => b.rulesets[0]?.count ?? 0, desc: true },
+  ];
+  const bodySort = pickSort(rawSort2, bodySorts);
+
+  const commissionList = commissionSort.apply(
+    (commissions ?? []) as unknown as (CommissionLite & RuleCount)[],
+  );
+  const allBodies = bodySort.apply((bodies ?? []) as unknown as (BodyLite & RuleCount)[]);
   const approved = allBodies.filter((b) => b.status === "approved");
   const pending = allBodies.filter((b) => b.status === "pending");
 
@@ -59,6 +85,10 @@ export default async function RegistryPage({
   const ruleCountByBody = new Map<string, number>();
   for (const c of commissionList) ruleCountByCommission.set(c.id, c.rulesets[0]?.count ?? 0);
   for (const b of allBodies) ruleCountByBody.set(b.id, b.rulesets[0]?.count ?? 0);
+
+  // Each list has its own sort, shown beside that list's heading.
+  const commissionSortControl = <SortControl {...commissionSort.control} />;
+  const bodySortControl = <SortControl {...bodySort.control} paramName="sort2" />;
 
   return (
     <>
@@ -108,6 +138,8 @@ export default async function RegistryPage({
           pending={pending}
           ruleByCommission={ruleCountByCommission}
           ruleByBody={ruleCountByBody}
+          commissionSort={commissionSortControl}
+          bodySort={bodySortControl}
         />
       )}
       {view === "list" && (
@@ -117,6 +149,8 @@ export default async function RegistryPage({
           pending={pending}
           ruleByCommission={ruleCountByCommission}
           ruleByBody={ruleCountByBody}
+          commissionSort={commissionSortControl}
+          bodySort={bodySortControl}
         />
       )}
       {view === "grid" && (
@@ -126,6 +160,8 @@ export default async function RegistryPage({
           pending={pending}
           ruleByCommission={ruleCountByCommission}
           ruleByBody={ruleCountByBody}
+          commissionSort={commissionSortControl}
+          bodySort={bodySortControl}
         />
       )}
       {view === "compact" && (
@@ -135,6 +171,8 @@ export default async function RegistryPage({
           pending={pending}
           ruleByCommission={ruleCountByCommission}
           ruleByBody={ruleCountByBody}
+          commissionSort={commissionSortControl}
+          bodySort={bodySortControl}
         />
       )}
     </>
@@ -147,9 +185,19 @@ type ViewProps = {
   pending: BodyLite[];
   ruleByCommission: Map<string, number>;
   ruleByBody: Map<string, number>;
+  commissionSort: ReactNode;
+  bodySort: ReactNode;
 };
 
-function CardView({ commissions, approved, pending, ruleByCommission, ruleByBody }: ViewProps) {
+function CardView({
+  commissions,
+  approved,
+  pending,
+  ruleByCommission,
+  ruleByBody,
+  commissionSort,
+  bodySort,
+}: ViewProps) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
@@ -158,6 +206,7 @@ function CardView({ commissions, approved, pending, ruleByCommission, ruleByBody
           <CardDescription>
             State and regional regulators. Read-only reference registry.
           </CardDescription>
+          <CardAction>{commissionSort}</CardAction>
         </CardHeader>
         <CardContent className="space-y-2">
           {commissions.length === 0 && (
@@ -175,6 +224,7 @@ function CardView({ commissions, approved, pending, ruleByCommission, ruleByBody
           <CardDescription>
             Approved bodies certify bouts. Pending submissions await review.
           </CardDescription>
+          <CardAction>{bodySort}</CardAction>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
@@ -203,11 +253,22 @@ function CardView({ commissions, approved, pending, ruleByCommission, ruleByBody
   );
 }
 
-function ListView({ commissions, approved, pending, ruleByCommission, ruleByBody }: ViewProps) {
+function ListView({
+  commissions,
+  approved,
+  pending,
+  ruleByCommission,
+  ruleByBody,
+  commissionSort,
+  bodySort,
+}: ViewProps) {
   return (
     <div className="space-y-6">
       <section>
-        <h2 className="mb-2 text-sm font-medium">Commissions ({commissions.length})</h2>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-medium">Commissions ({commissions.length})</h2>
+          {commissionSort}
+        </div>
         <TableShell
           head={
             <tr>
@@ -240,9 +301,12 @@ function ListView({ commissions, approved, pending, ruleByCommission, ruleByBody
         </TableShell>
       </section>
       <section>
-        <h2 className="mb-2 text-sm font-medium">
-          Sanctioning bodies ({approved.length} approved, {pending.length} pending)
-        </h2>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-medium">
+            Sanctioning bodies ({approved.length} approved, {pending.length} pending)
+          </h2>
+          {bodySort}
+        </div>
         <TableShell
           head={
             <tr>
@@ -290,11 +354,21 @@ function ListView({ commissions, approved, pending, ruleByCommission, ruleByBody
   );
 }
 
-function GridView({ commissions, approved, ruleByCommission, ruleByBody }: ViewProps) {
+function GridView({
+  commissions,
+  approved,
+  ruleByCommission,
+  ruleByBody,
+  commissionSort,
+  bodySort,
+}: ViewProps) {
   return (
     <div className="space-y-6">
       <section>
-        <h2 className="mb-2 text-sm font-medium">Commissions</h2>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-medium">Commissions</h2>
+          {commissionSort}
+        </div>
         <TileGrid dense>
           {commissions.map((c) => (
             <Link
@@ -312,7 +386,10 @@ function GridView({ commissions, approved, ruleByCommission, ruleByBody }: ViewP
         </TileGrid>
       </section>
       <section>
-        <h2 className="mb-2 text-sm font-medium">Sanctioning bodies</h2>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-medium">Sanctioning bodies</h2>
+          {bodySort}
+        </div>
         <TileGrid dense>
           {approved.map((b) => (
             <Link
@@ -339,11 +416,16 @@ function CompactView({
   pending,
   ruleByCommission,
   ruleByBody,
+  commissionSort,
+  bodySort,
 }: ViewProps) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <section>
-        <h2 className="mb-2 text-sm font-medium">Commissions ({commissions.length})</h2>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-medium">Commissions ({commissions.length})</h2>
+          {commissionSort}
+        </div>
         <CompactList>
           {commissions.map((c) => (
             <Link
@@ -364,9 +446,12 @@ function CompactView({
         </CompactList>
       </section>
       <section>
-        <h2 className="mb-2 text-sm font-medium">
-          Bodies ({approved.length}A / {pending.length}P)
-        </h2>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-medium">
+            Bodies ({approved.length}A / {pending.length}P)
+          </h2>
+          {bodySort}
+        </div>
         <CompactList>
           {[...approved, ...pending].map((b) => (
             <Link

@@ -4,9 +4,11 @@ import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { db } from "@/lib/db/client";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
 import { KanbanBoard } from "@/components/views/kanban";
 import { CompactList, TableShell, TileGrid } from "@/components/views/containers";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { pickView } from "@/lib/view-mode";
 import { ZERO_COUNTS, countEventsBy, type EventCounts as Counts } from "@/app/_components/event-counts";
 import type { EventRow, SanctioningBody } from "@/lib/db/types";
@@ -14,7 +16,7 @@ import { requireModuleAccess } from "@/lib/auth/session";
 
 const VIEWS = ["list", "card", "grid", "compact", "kanban"] as const;
 
-type Search = { view?: string };
+type Search = { view?: string; sort?: string };
 type SbCard = Pick<SanctioningBody, "id" | "abbreviation" | "name" | "scope" | "sports">;
 
 export default async function SbIndexPage({
@@ -23,7 +25,7 @@ export default async function SbIndexPage({
   searchParams: Promise<Search>;
 }) {
   await requireModuleAccess("sb");
-  const { view: rawView } = await searchParams;
+  const { view: rawView, sort: rawSort } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
   const supabase = db();
@@ -45,7 +47,30 @@ export default async function SbIndexPage({
     "sanctioning_body_id",
   );
 
-  const list = (bodies ?? []) as SbCard[];
+  // The first is the default: by abbreviation, as the query returns them.
+  const sorts: SortOption<SbCard>[] = [
+    { key: "abbr", label: "Abbreviation", value: (b) => b.abbreviation },
+    { key: "name", label: "Name", value: (b) => b.name },
+    { key: "scope", label: "Scope", value: (b) => b.scope },
+    {
+      key: "upcoming",
+      label: "Upcoming events",
+      value: (b) => (eventCounts.get(b.id) ?? ZERO_COUNTS).upcoming,
+      desc: true,
+    },
+    {
+      key: "total",
+      label: "Total events",
+      value: (b) => (eventCounts.get(b.id) ?? ZERO_COUNTS).total,
+      desc: true,
+    },
+  ];
+  const sort = pickSort(rawSort, sorts);
+
+  const all = (bodies ?? []) as SbCard[];
+  const list = sort.apply(all);
+  // Kanban columns keep their usual order whatever the sort.
+  const scopeOrder = [...new Set(all.map((b) => b.scope))];
 
   return (
     <>
@@ -59,7 +84,10 @@ export default async function SbIndexPage({
             Pick a sanctioning body
           </h1>
         </div>
-        <ViewSwitcher views={[...VIEWS]} current={view} />
+        <div className="flex items-center gap-2">
+          <SortControl {...sort.control} />
+          <ViewSwitcher views={[...VIEWS]} current={view} />
+        </div>
       </header>
 
       {list.length === 0 ? (
@@ -76,7 +104,7 @@ export default async function SbIndexPage({
           {view === "list" && <ListView bodies={list} counts={eventCounts} />}
           {view === "grid" && <GridView bodies={list} counts={eventCounts} />}
           {view === "compact" && <CompactView bodies={list} counts={eventCounts} />}
-          {view === "kanban" && <KanbanView bodies={list} counts={eventCounts} />}
+          {view === "kanban" && <KanbanView bodies={list} counts={eventCounts} scopeOrder={scopeOrder} />}
         </>
       )}
     </>
@@ -264,11 +292,14 @@ function CompactView({
 function KanbanView({
   bodies,
   counts,
+  scopeOrder,
 }: {
   bodies: SbCard[];
   counts: Map<string, Counts>;
+  scopeOrder: string[];
 }) {
   const buckets = new Map<string, SbCard[]>();
+  for (const scope of scopeOrder) buckets.set(scope, []);
   for (const b of bodies) {
     if (!buckets.has(b.scope)) buckets.set(b.scope, []);
     buckets.get(b.scope)!.push(b);

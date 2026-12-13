@@ -6,9 +6,11 @@ import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
 import { KanbanBoard } from "@/components/views/kanban";
 import { CardGrid, CompactList, TableShell, TileGrid } from "@/components/views/containers";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { pickView } from "@/lib/view-mode";
 import {
   compareSponsorTier,
@@ -23,7 +25,7 @@ import {
 
 const VIEWS = ["list", "card", "grid", "compact", "kanban"] as const;
 
-type Search = { view?: string };
+type Search = { view?: string; sort?: string };
 
 type SponsorRow = Pick<
   Sponsor,
@@ -44,7 +46,7 @@ export default async function SponsorsListPage({
   searchParams: Promise<Search>;
 }) {
   await requireModuleAccess("sponsors");
-  const { view: rawView } = await searchParams;
+  const { view: rawView, sort: rawSort } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
   const supabase = db();
@@ -68,7 +70,6 @@ export default async function SponsorsListPage({
         : Promise.resolve({ data: [] }),
     ]);
 
-  const list = (sponsors ?? []) as SponsorRow[];
   const slotList = (slots ?? []) as Pick<
     EventSponsor,
     "sponsor_id" | "tier" | "contract_value" | "paid_at" | "event_id"
@@ -104,6 +105,42 @@ export default async function SponsorsListPage({
     summary.set(s.sponsor_id, entry);
   }
 
+  // The first is the default: by name, as the query returns them.
+  // Amounts the viewer may not see count as missing, so those rows go last.
+  const sorts: SortOption<SponsorRow>[] = [
+    { key: "name", label: "Name", value: (s) => s.name },
+    { key: "contact", label: "Contact", value: (s) => s.contact_name || s.contact_email },
+    {
+      key: "tier",
+      label: "Top tier",
+      value: (s) => {
+        const tier = summary.get(s.id)?.topTier;
+        return tier ? SPONSOR_TIERS.findIndex((t) => t.value === tier) : null;
+      },
+    },
+    { key: "events", label: "Events", value: (s) => summary.get(s.id)?.events.size ?? 0, desc: true },
+    {
+      key: "contracted",
+      label: "Contracted",
+      value: (s) => {
+        const stats = summary.get(s.id);
+        return stats?.amountsVisible ? stats.contracted : null;
+      },
+      desc: true,
+    },
+    {
+      key: "paid",
+      label: "Paid",
+      value: (s) => {
+        const stats = summary.get(s.id);
+        return stats?.amountsVisible ? stats.paid : null;
+      },
+      desc: true,
+    },
+  ];
+  const sort = pickSort(rawSort, sorts);
+  const list = sort.apply((sponsors ?? []) as SponsorRow[]);
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -124,6 +161,7 @@ export default async function SponsorsListPage({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
           <Button
             render={

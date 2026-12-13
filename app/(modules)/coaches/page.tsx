@@ -12,9 +12,11 @@ import { ToastedForm } from "@/components/forms/toasted-form";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { GymLogo } from "@/components/gym-logo";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { COACH_ROLES, COACH_ROLE_LABELS, type Coach, type Gym } from "@/lib/db/types";
 
-type Search = { q?: string; role?: string };
+type Search = { q?: string; role?: string; sort?: string };
 type CoachRow = Coach & {
   gym: Pick<Gym, "id" | "name" | "logo_url"> | null;
   // The shared person record, and the fighter profile on it if they also fight.
@@ -27,7 +29,7 @@ export default async function CoachesPage({
   searchParams: Promise<Search>;
 }) {
   await requireModuleAccess("coaches");
-  const { q = "", role = "" } = await searchParams;
+  const { q = "", role = "", sort: rawSort } = await searchParams;
   const supabase = db();
 
   const [session, coachRes, { data: gyms }] = await Promise.all([
@@ -52,8 +54,18 @@ export default async function CoachesPage({
   }
 
   const all = (coachRes.data ?? []) as unknown as CoachRow[];
+  // The first is the default: by name, as the query returns them.
+  const sorts: SortOption<CoachRow>[] = [
+    { key: "name", label: "Name", value: (c) => c.full_name },
+    { key: "gym", label: "Gym", value: (c) => c.gym?.name },
+    { key: "role", label: "Role", value: (c) => (c.role ? COACH_ROLE_LABELS[c.role] : null) },
+    { key: "owner", label: "Owners", value: (c) => c.is_owner, desc: true },
+    { key: "added", label: "Date added", value: (c) => c.created_at, desc: true },
+  ];
+  const sort = pickSort(rawSort, sorts);
+
   const needle = q.trim().toLowerCase();
-  const list = all.filter(
+  const list = sort.apply(all).filter(
     (c) =>
       (!role || (role === "owner" ? c.is_owner : c.role === role)) &&
       (!needle ||
@@ -73,6 +85,7 @@ export default async function CoachesPage({
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <form method="get" className="mb-3 flex flex-wrap items-center gap-2">
+            {sort.param && <input type="hidden" name="sort" value={sort.param} />}
             <Input
               name="q"
               defaultValue={q}
@@ -95,6 +108,7 @@ export default async function CoachesPage({
             {(q || role) && (
               <Button size="sm" variant="ghost" render={<Link href="/coaches">Reset</Link>} />
             )}
+            <SortControl {...sort.control} className="ml-auto" />
           </form>
 
           {list.length === 0 ? (

@@ -14,11 +14,14 @@ import { loadEventDetail, loadEventSponsorExtras } from "../_lib/event-detail";
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { fmtDateShort } from "@/lib/format-utils";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
 import {
   SPONSORABLE_ITEMS,
+  SPONSOR_TIERS,
   fmtMoney,
   isBuiltInSponsorItem,
   num,
@@ -68,11 +71,14 @@ async function ensureBootstrap(
 
 export default async function EventSponsorsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string }>;
 }) {
   await requireModuleAccess("events");
   const { id } = await params;
+  const sp = await searchParams;
   const [detail, extras, session] = await Promise.all([
     loadEventDetail(id),
     loadEventSponsorExtras(id),
@@ -94,8 +100,31 @@ export default async function EventSponsorsPage({
   const sponsorMap = new Map(sponsorList.map((s) => [s.id, s.name]));
   const totals = sponsorshipTotals(slotList);
 
+  // Sorts the sponsors inside each item; the items keep their own order.
+  // Amount and paid date are only offered to people who can see them.
+  const sorts: SortOption<EventSponsor>[] = [
+    { key: "default", label: "Default order", value: () => 0 },
+    { key: "sponsor", label: "Sponsor", value: (s) => sponsorMap.get(s.sponsor_id) },
+    {
+      key: "tier",
+      label: "Tier",
+      value: (s) => {
+        const i = SPONSOR_TIERS.findIndex((t) => t.value === s.tier);
+        return i === -1 ? null : i;
+      },
+    },
+    ...(canSeeAmounts
+      ? ([
+          { key: "amount", label: "Amount", value: (s) => num(s.contract_value), desc: true },
+          { key: "paid", label: "Date paid", value: (s) => s.paid_at, desc: true },
+        ] satisfies SortOption<EventSponsor>[])
+      : []),
+    { key: "added", label: "Date added", value: (s) => s.created_at, desc: true },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+
   const byItem = new Map<SponsorItemKey, EventSponsor[]>();
-  for (const s of slotList) {
+  for (const s of sort.apply(slotList)) {
     const list = byItem.get(s.item_type) ?? [];
     list.push(s);
     byItem.set(s.item_type, list);
@@ -128,7 +157,10 @@ export default async function EventSponsorsPage({
             <Handshake className="h-4 w-4" />
             Sponsorable items
           </div>
-          {canSeeAmounts && <SponsorableItemDialog eventId={event.id} />}
+          <div className="flex items-center gap-2">
+            <SortControl {...sort.control} />
+            {canSeeAmounts && <SponsorableItemDialog eventId={event.id} />}
+          </div>
         </div>
 
         <div className="space-y-3">

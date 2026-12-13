@@ -16,6 +16,8 @@ import { fmtDateShort } from "@/lib/format-utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LedgerList, LedgerRow } from "@/components/ui/ledger-list";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import {
   fmtMoney,
   num,
@@ -27,7 +29,12 @@ import {
 import { requireModuleAccess } from "@/lib/auth/session";
 import { eventOwnerScope } from "@/lib/auth/event-scope";
 
-export default async function VendorsPage() {
+export default async function VendorsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sort?: string }>;
+}) {
+  const { sort: rawSort } = await searchParams;
   const viewer = await requireModuleAccess("vendors");
   const ownerScope = eventOwnerScope(viewer);
   const supabase = db();
@@ -89,21 +96,31 @@ export default async function VendorsPage() {
     spendMap.set(l.vendor_id, bucket);
   }
 
-  const enriched = list
-    .map((v) => {
-      const b = spendMap.get(v.id);
-      const methodMix = [...(b?.methods ?? [])].sort((x, y) => y[1] - x[1]);
-      return {
-        vendor: v,
-        total: b?.total ?? 0,
-        eventCount: b?.events.size ?? 0,
-        entryCount: b?.entries ?? 0,
-        lastPaid: b?.lastPaid ?? null,
-        dominantMethod: methodMix[0]?.[0] ?? null,
-        methodMix,
-      };
-    })
-    .sort((a, b) => b.total - a.total);
+  const rows = list.map((v) => {
+    const b = spendMap.get(v.id);
+    const methodMix = [...(b?.methods ?? [])].sort((x, y) => y[1] - x[1]);
+    return {
+      vendor: v,
+      total: b?.total ?? 0,
+      eventCount: b?.events.size ?? 0,
+      entryCount: b?.entries ?? 0,
+      lastPaid: b?.lastPaid ?? null,
+      dominantMethod: methodMix[0]?.[0] ?? null,
+      methodMix,
+    };
+  });
+
+  // The first is the default: biggest spend first, ties by name (the query order).
+  const sorts: SortOption<(typeof rows)[number]>[] = [
+    { key: "spend", label: "Total spend", value: (e) => e.total, desc: true },
+    { key: "name", label: "Name", value: (e) => e.vendor.name },
+    { key: "category", label: "Category", value: (e) => e.vendor.default_category },
+    { key: "paid", label: "Last paid", value: (e) => e.lastPaid, desc: true },
+    { key: "entries", label: "Entries", value: (e) => e.entryCount, desc: true },
+    { key: "events", label: "Events", value: (e) => e.eventCount, desc: true },
+  ];
+  const sort = pickSort(rawSort, sorts);
+  const enriched = sort.apply(rows);
 
   const totalSpend = enriched.reduce((s, e) => s + e.total, 0);
 
@@ -125,7 +142,12 @@ export default async function VendorsPage() {
         title="Vendors"
         count={list.length}
         icon={Store}
-        action={<VendorDialog />}
+        action={
+          <div className="flex items-center gap-2">
+            <SortControl {...sort.control} />
+            <VendorDialog />
+          </div>
+        }
         headerMeta={<>Total spend: {fmtMoney(totalSpend)}</>}
         empty="No vendors yet. Add one to start tagging expenses."
       >
