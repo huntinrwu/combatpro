@@ -13,9 +13,42 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 // refresh, so a burst of changes collapses into one server render.
 const REFRESH_DEBOUNCE_MS = 500;
 
-export function RealtimeRefresher({ eventId }: { eventId: string }) {
+const STREAM_CHECK_MS = 30_000;
+
+export function RealtimeRefresher({
+  eventId,
+  slug,
+  streaming,
+}: {
+  eventId: string;
+  // With these two, the page also notices the stream starting or ending and
+  // re-renders, so "Watch live" shows up without a reload.
+  slug?: string;
+  streaming?: boolean;
+}) {
   const router = useRouter();
   const [status, setStatus] = useState<"connecting" | "live" | "offline">("connecting");
+
+  useEffect(() => {
+    if (!slug || streaming === undefined) return;
+    let cancelled = false;
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch(`/e/${slug}/live`);
+        if (!res.ok) return;
+        const { live } = (await res.json()) as { live?: boolean };
+        if (!cancelled && typeof live === "boolean" && live !== streaming) router.refresh();
+      } catch {
+        // offline — the next check will try again
+      }
+    };
+    const timer = setInterval(check, STREAM_CHECK_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [slug, streaming, router]);
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
