@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Radio } from "lucide-react";
+import QRCode from "qrcode";
 
 import { ControlRoom } from "./_components/control-room";
 import { StreamControl } from "./_components/stream-control";
@@ -17,7 +18,7 @@ import type {
 import { requireModuleAccess } from "@/lib/auth/session";
 import { canViewEvent } from "@/lib/auth/event-scope";
 import { canEditEvent } from "@/lib/auth/roles";
-import type { EventStream } from "@/lib/stream";
+import { streamPageUrl, type EventStream } from "@/lib/stream";
 
 export type ControlRoomFighter = {
   full_name: string;
@@ -109,10 +110,13 @@ export default async function ControlRoomPage({
   const [{ data: event }, { data: rawBouts }, { data: judgeData }, { data: stream }] = await Promise.all([
     supabase
       .from("events")
-      .select("id, name, sanctioning_body_id, current_bout_id, created_by")
+      .select("id, name, slug, sanctioning_body_id, current_bout_id, created_by")
       .eq("id", eventId)
       .maybeSingle<
-        Pick<EventRow, "id" | "name" | "sanctioning_body_id" | "current_bout_id" | "created_by">
+        Pick<
+          EventRow,
+          "id" | "name" | "slug" | "sanctioning_body_id" | "current_bout_id" | "created_by"
+        >
       >(),
     supabase
       .from("bouts")
@@ -233,6 +237,14 @@ export default async function ControlRoomPage({
     };
   });
 
+  // This event's own page on the stream site, and a QR code for it.
+  const streamUrl = streamPageUrl(event);
+  const streamQr = await QRCode.toString(streamUrl, {
+    type: "svg",
+    margin: 1,
+    errorCorrectionLevel: "M",
+  }).catch(() => null);
+
   const boutsRemaining = bouts.filter((b) => !b.result).length;
   const boutsTotal = bouts.length;
   const sanctioningLabel = sanctioningRes.data?.abbreviation ?? null;
@@ -261,7 +273,12 @@ export default async function ControlRoomPage({
               <span className="text-white/40"> / {boutsTotal} bouts complete</span>
             </span>
             {canEditEvent(event, viewer) && (
-              <StreamControl eventId={event.id} stream={stream ?? null} />
+              <StreamControl
+                eventId={event.id}
+                stream={stream ?? null}
+                streamUrl={streamUrl}
+                streamQr={streamQr}
+              />
             )}
             <Link
               href={`/events/${event.id}`}

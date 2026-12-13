@@ -36,6 +36,7 @@ import {
   type SponsorTier,
 } from "@/lib/db/types";
 import { Logo } from "@/components/logo";
+import { streamPageUrl } from "@/lib/stream";
 
 // cache()d so generateMetadata and the page share one query per request.
 const loadEvent = cache(async (slug: string) => {
@@ -154,7 +155,7 @@ export default async function PublicEventPage({
 
   // Fighter and sponsor names are embedded so the whole page is one round trip
   // after the event lookup.
-  const [{ data: rawBouts }, sbRes, { data: sponsorSlots }, { data: rawPosters }, regRes, infoRes] = await Promise.all([
+  const [{ data: rawBouts }, sbRes, { data: sponsorSlots }, { data: rawPosters }, regRes, infoRes, liveStreamRes] = await Promise.all([
     supabase
       .from("bouts")
       .select(
@@ -191,7 +192,21 @@ export default async function PublicEventPage({
     supabase.from("events").select("public_info").eq("id", event.id).maybeSingle<{
       public_info: unknown;
     }>(),
+    // Is this event streaming right now?
+    supabase
+      .from("streams")
+      .select("id")
+      .eq("event_id", event.id)
+      .eq("is_live", true)
+      .maybeSingle<{ id: string }>(),
   ]);
+  // While the event is streaming, the page links to its stream page.
+  const streamUrl = liveStreamRes.data ? streamPageUrl({ id: event.id, slug }) : null;
+  const streamQr = streamUrl
+    ? await QRCode.toString(streamUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).catch(
+        () => null,
+      )
+    : null;
   const registrationOpen =
     event.status === "scheduled" && regRes.data?.registration_open === true;
   // What the promoter lets the public see. If the setting can't be read,
@@ -346,6 +361,20 @@ export default async function PublicEventPage({
             )}
           </div>
           <div className="mt-6 flex flex-wrap items-center gap-3">
+            {streamUrl && (
+              <a
+                href={streamUrl}
+                target="_blank"
+                rel="noopener"
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-red-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-red-500"
+              >
+                <span className="relative inline-flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white opacity-70" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+                </span>
+                Watch live
+              </a>
+            )}
             {registrationOpen && (
               <Link
                 href={`/e/${slug}/register`}
@@ -576,6 +605,39 @@ export default async function PublicEventPage({
                   <div className="mt-1">{event.promoter}</div>
                 </div>
               )}
+            </div>
+          </section>
+        )}
+        {streamUrl && (
+          <section className="mb-6">
+            <div className="flex flex-col items-center gap-5 rounded-lg border border-red-500/40 bg-red-500/5 p-5 sm:flex-row">
+              {streamQr && (
+                <a href={streamUrl} target="_blank" rel="noopener" aria-label="Watch the live stream" className="shrink-0">
+                  {/* SVG produced by the qrcode library from our own URL. */}
+                  <div
+                    className="h-36 w-36 rounded-md bg-white p-1"
+                    dangerouslySetInnerHTML={{ __html: streamQr }}
+                  />
+                </a>
+              )}
+              <div className="text-center sm:text-left">
+                <h2 className="font-heading text-lg font-semibold tracking-tight">
+                  This event is live
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Scan the code or tap the link to watch the stream, with the fight card and
+                  chat alongside.
+                </p>
+                <a
+                  href={streamUrl}
+                  target="_blank"
+                  rel="noopener"
+                  className="mt-3 inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4"
+                >
+                  Watch live
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
             </div>
           </section>
         )}
