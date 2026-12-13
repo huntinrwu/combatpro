@@ -302,7 +302,7 @@ export default async function PublicEventPage({
             <span>CombatPro</span>
           </Link>
           <div className="flex items-center gap-3 text-white/50">
-            <RealtimeRefresher eventId={event.id} />
+            <RealtimeRefresher eventId={event.id} slug={slug} streaming={streamUrl !== null} />
             <span className="hidden text-[10px] uppercase tracking-widest sm:inline">
               Public event page
             </span>
@@ -344,7 +344,11 @@ export default async function PublicEventPage({
             <span className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/5 px-2.5 py-1 text-xs capitalize">
               {event.primary_sport}
             </span>
-            {event.status === "complete" ? (
+            {streamUrl ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-red-400/50 bg-red-500/15 px-2.5 py-1 text-xs uppercase tracking-wider text-red-100">
+                Live now
+              </span>
+            ) : event.status === "complete" ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/40 bg-emerald-400/10 px-2.5 py-1 text-xs uppercase tracking-wider text-emerald-200">
                 Results in
               </span>
@@ -421,6 +425,39 @@ export default async function PublicEventPage({
       </section>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-8 md:py-10 [&>*:last-child]:mb-0">
+        {streamUrl && (
+          <section className="mb-10">
+            <div className="flex flex-col items-center gap-5 rounded-lg border border-red-500/40 bg-red-500/5 p-5 sm:flex-row">
+              {streamQr && (
+                <a href={streamUrl} target="_blank" rel="noopener" aria-label="Watch the live stream" className="shrink-0">
+                  {/* SVG produced by the qrcode library from our own URL. */}
+                  <div
+                    className="h-36 w-36 rounded-md bg-white p-1"
+                    dangerouslySetInnerHTML={{ __html: streamQr }}
+                  />
+                </a>
+              )}
+              <div className="text-center sm:text-left">
+                <h2 className="font-heading text-lg font-semibold tracking-tight">
+                  This event is live
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Scan the code or tap the link to watch the stream, with the fight card and
+                  chat alongside.
+                </p>
+                <a
+                  href={streamUrl}
+                  target="_blank"
+                  rel="noopener"
+                  className="mt-3 inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4"
+                >
+                  Watch live
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            </div>
+          </section>
+        )}
         {(info.description || hasDetails) && (
           // Laptop: the write-up on the left, the practical details beside it.
           // Phone: details first, since they are short and what people look for.
@@ -605,39 +642,6 @@ export default async function PublicEventPage({
                   <div className="mt-1">{event.promoter}</div>
                 </div>
               )}
-            </div>
-          </section>
-        )}
-        {streamUrl && (
-          <section className="mb-6">
-            <div className="flex flex-col items-center gap-5 rounded-lg border border-red-500/40 bg-red-500/5 p-5 sm:flex-row">
-              {streamQr && (
-                <a href={streamUrl} target="_blank" rel="noopener" aria-label="Watch the live stream" className="shrink-0">
-                  {/* SVG produced by the qrcode library from our own URL. */}
-                  <div
-                    className="h-36 w-36 rounded-md bg-white p-1"
-                    dangerouslySetInnerHTML={{ __html: streamQr }}
-                  />
-                </a>
-              )}
-              <div className="text-center sm:text-left">
-                <h2 className="font-heading text-lg font-semibold tracking-tight">
-                  This event is live
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Scan the code or tap the link to watch the stream, with the fight card and
-                  chat alongside.
-                </p>
-                <a
-                  href={streamUrl}
-                  target="_blank"
-                  rel="noopener"
-                  className="mt-3 inline-flex items-center gap-1 text-sm font-medium underline underline-offset-4"
-                >
-                  Watch live
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              </div>
             </div>
           </section>
         )}
