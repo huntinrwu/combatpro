@@ -6,11 +6,13 @@ import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DetailRow } from "@/components/detail-row";
 import { GymLogo } from "@/components/gym-logo";
 import { PersonNoBadge } from "@/components/person-no-badge";
 import { PersonRoleNav } from "@/components/person-role-nav";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { COACH_ROLE_LABELS, type Coach, type Fighter, type Gym } from "@/lib/db/types";
 
 type CoachProfile = Coach & {
@@ -35,11 +37,14 @@ type CoachProfile = Coach & {
 
 export default async function CoachProfilePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string }>;
 }) {
   await requireModuleAccess("coaches");
   const { id } = await params;
+  const sp = await searchParams;
 
   const [session, { data }] = await Promise.all([
     getSessionUser(),
@@ -64,7 +69,19 @@ export default async function CoachProfilePage({
         .neq("id", coach.id)
         .order("full_name")
     : { data: [] };
-  const colleagues = (others ?? []) as Pick<Coach, "id" | "full_name" | "role" | "is_owner">[];
+  const colleagueSorts: SortOption<Pick<Coach, "id" | "full_name" | "role" | "is_owner">>[] = [
+    { key: "name", label: "Name", value: (c) => c.full_name },
+    {
+      key: "role",
+      label: "Role",
+      // Head coaches, then junior coaches, then owners who don't coach.
+      value: (c) => (c.role === "head_coach" ? 0 : c.role === "jr_coach" ? 1 : 2),
+    },
+  ];
+  const colleagueSort = pickSort(sp.sort, colleagueSorts);
+  const colleagues = colleagueSort.apply(
+    (others ?? []) as Pick<Coach, "id" | "full_name" | "role" | "is_owner">[],
+  );
 
   return (
     <>
@@ -186,6 +203,11 @@ export default async function CoachProfilePage({
             <Card collapsible={false}>
               <CardHeader>
                 <CardTitle className="text-base">Also at {coach.gym?.name ?? "this gym"}</CardTitle>
+                {colleagues.length > 1 && (
+                  <CardAction>
+                    <SortControl {...colleagueSort.control} />
+                  </CardAction>
+                )}
               </CardHeader>
               <CardContent>
                 <ul className="divide-y divide-border/60">

@@ -20,8 +20,10 @@ import { eventOwnerScope } from "@/lib/auth/event-scope";
 import { PromotionReviewButtons } from "../_components/promotion-review-buttons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IconSummaryTile as SummaryTile } from "@/components/summary-tile";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import type {
   Bout,
   EventOfficial,
@@ -38,12 +40,15 @@ type PromoEvent = Pick<
 
 export default async function PromotionDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string; sort2?: string; sort3?: string; sort4?: string }>;
 }) {
   const viewer = await requireModuleAccess("promotions");
   const ownerScope = eventOwnerScope(viewer);
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = db();
 
   // Session, promotion and its events are independent — fetch together.
@@ -149,6 +154,36 @@ export default async function PromotionDetailPage({
   const officialRoster = officials
     .map((o) => ({ official: o, count: officialCount.get(o.id) ?? 0 }))
     .sort((a, b) => b.count - a.count || a.official.full_name.localeCompare(b.official.full_name));
+
+  // Both event lists come from the query newest first.
+  const eventSorts: SortOption<PromoEvent>[] = [
+    { key: "date", label: "Date", value: (e) => e.event_date, desc: true },
+    { key: "name", label: "Name", value: (e) => e.name },
+    { key: "status", label: "Status", value: (e) => e.status },
+    { key: "city", label: "City", value: (e) => e.city },
+  ];
+  const upcomingSort = pickSort(sp.sort, eventSorts);
+  const upcomingList = upcomingSort.apply(upcoming);
+  const pastSort = pickSort(sp.sort2, eventSorts);
+  const pastList = pastSort.apply(past);
+
+  // The two rosters are already most appearances first with names A–Z on
+  // ties, so sorting by the count again changes nothing: that is the default.
+  const fighterSorts: SortOption<(typeof fighterRoster)[number]>[] = [
+    { key: "bouts", label: "Bouts", value: (r) => r.count, desc: true },
+    { key: "name", label: "Name", value: (r) => r.fighter.full_name },
+    { key: "sport", label: "Sport", value: (r) => r.fighter.primary_sport },
+    { key: "wins", label: "Pro wins", value: (r) => r.fighter.pro_wins, desc: true },
+  ];
+  const fighterSort = pickSort(sp.sort3, fighterSorts);
+  const fighterList = fighterSort.apply(fighterRoster);
+
+  const officialSorts: SortOption<(typeof officialRoster)[number]>[] = [
+    { key: "roles", label: "Assignments", value: (r) => r.count, desc: true },
+    { key: "name", label: "Name", value: (r) => r.official.full_name },
+  ];
+  const officialSort = pickSort(sp.sort4, officialSorts);
+  const officialList = officialSort.apply(officialRoster);
 
   const isPending = promo.status === "pending";
   const isRejected = promo.status === "rejected";
@@ -272,6 +307,11 @@ export default async function PromotionDetailPage({
                 <CalendarClock className="h-4 w-4" />
                 Upcoming events
               </CardTitle>
+              {upcoming.length > 1 && (
+                <CardAction>
+                  <SortControl {...upcomingSort.control} />
+                </CardAction>
+              )}
             </CardHeader>
             <CardContent>
               {upcoming.length === 0 ? (
@@ -280,7 +320,7 @@ export default async function PromotionDetailPage({
                 </p>
               ) : (
                 <ul className="divide-y divide-border/60">
-                  {upcoming.map((e) => (
+                  {upcomingList.map((e) => (
                     <EventLine key={e.id} event={e} />
                   ))}
                 </ul>
@@ -295,16 +335,22 @@ export default async function PromotionDetailPage({
                   <Trophy className="h-4 w-4" />
                   Recent events
                 </CardTitle>
+                {past.length > 1 && (
+                  <CardAction>
+                    <SortControl {...pastSort.control} paramName="sort2" />
+                  </CardAction>
+                )}
               </CardHeader>
               <CardContent>
                 <ul className="divide-y divide-border/60">
-                  {past.slice(0, 12).map((e) => (
+                  {pastList.slice(0, 12).map((e) => (
                     <EventLine key={e.id} event={e} />
                   ))}
                 </ul>
                 {past.length > 12 && (
                   <div className="mt-2 text-xs text-muted-foreground">
-                    +{past.length - 12} older events not shown
+                    {/* "older" is only true while the list is newest first */}
+                    +{past.length - 12} {pastSort.param ? "more" : "older"} events not shown
                   </div>
                 )}
               </CardContent>
@@ -319,6 +365,11 @@ export default async function PromotionDetailPage({
                 <Users className="h-4 w-4" />
                 Fighter roster ({fighterRoster.length})
               </CardTitle>
+              {fighterRoster.length > 1 && (
+                <CardAction>
+                  <SortControl {...fighterSort.control} paramName="sort3" />
+                </CardAction>
+              )}
             </CardHeader>
             <CardContent>
               {fighterRoster.length === 0 ? (
@@ -327,7 +378,7 @@ export default async function PromotionDetailPage({
                 </p>
               ) : (
                 <ul className="divide-y divide-border/60">
-                  {fighterRoster.slice(0, 30).map(({ fighter, count }) => (
+                  {fighterList.slice(0, 30).map(({ fighter, count }) => (
                     <li key={fighter.id} className="py-2">
                       <Link
                         href={`/fighters/${fighter.id}`}
@@ -369,6 +420,11 @@ export default async function PromotionDetailPage({
                 <Gavel className="h-4 w-4" />
                 Officials ({officialRoster.length})
               </CardTitle>
+              {officialRoster.length > 1 && (
+                <CardAction>
+                  <SortControl {...officialSort.control} paramName="sort4" />
+                </CardAction>
+              )}
             </CardHeader>
             <CardContent>
               {officialRoster.length === 0 ? (
@@ -377,7 +433,7 @@ export default async function PromotionDetailPage({
                 </p>
               ) : (
                 <ul className="divide-y divide-border/60">
-                  {officialRoster.slice(0, 20).map(({ official, count }) => (
+                  {officialList.slice(0, 20).map(({ official, count }) => (
                     <li key={official.id} className="py-2">
                       <Link
                         href={`/officials/${official.id}`}

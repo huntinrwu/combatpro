@@ -5,10 +5,12 @@ import { mergePersonsByNumber } from "./actions";
 import { ToastedForm } from "@/components/forms/toasted-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
 import { Input } from "@/components/ui/input";
 import { createAdminClient } from "@/lib/supabase/server";
 import { fmtPersonNo, parsePersonNo } from "@/lib/format-utils";
+import { pickSort, type SortOption } from "@/lib/sort";
 import type { Person } from "@/lib/db/types";
 import { requireStaff } from "@/lib/auth/session";
 
@@ -31,10 +33,10 @@ type Counts = {
 export default async function PersonsAdminPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; show_merged?: string }>;
+  searchParams: Promise<{ q?: string; show_merged?: string; sort?: string }>;
 }) {
   await requireStaff();
-  const { q: qParam, show_merged } = await searchParams;
+  const { q: qParam, show_merged, sort: sortParam } = await searchParams;
   const q = (qParam ?? "").trim();
   const includeMerged = show_merged === "1";
   const admin = createAdminClient();
@@ -59,10 +61,10 @@ export default async function PersonsAdminPage({
   }
 
   const { data: persons } = await query;
-  const rows = (persons ?? []) as PersonRow[];
-  const personIds = rows.map((r) => r.id);
+  const fetched = (persons ?? []) as PersonRow[];
+  const personIds = fetched.map((r) => r.id);
   const mergedTargetIds = Array.from(
-    new Set(rows.map((r) => r.merged_into_person_id).filter((x): x is string => Boolean(x))),
+    new Set(fetched.map((r) => r.merged_into_person_id).filter((x): x is string => Boolean(x))),
   );
 
   // Look up the CP-number of any target we merged into so we can render the
@@ -92,7 +94,7 @@ export default async function PersonsAdminPage({
   }
 
   const counts = new Map<string, Counts>();
-  for (const r of rows) {
+  for (const r of fetched) {
     counts.set(r.id, { fighter: 0, official: 0, promotion: 0 });
   }
   for (const f of (fighters ?? []) as { person_id: string }[]) {
@@ -107,6 +109,26 @@ export default async function PersonsAdminPage({
     const c = counts.get(p.contact_person_id);
     if (c) c.promotion++;
   }
+
+  // The first is the default: lowest CP-number first, as the query returns
+  // them. Sorting reorders the rows already loaded (the query stops at 200).
+  const sorts: SortOption<PersonRow>[] = [
+    { key: "number", label: "ID", value: (p) => p.person_no },
+    { key: "name", label: "Name", value: (p) => p.full_name },
+    { key: "email", label: "Email", value: (p) => p.email },
+    {
+      key: "roles",
+      label: "Roles",
+      value: (p) => {
+        const c = counts.get(p.id);
+        return c ? c.fighter + c.official + c.promotion : 0;
+      },
+      desc: true,
+    },
+    { key: "account", label: "Has account", value: (p) => Boolean(p.auth_user_id), desc: true },
+  ];
+  const sort = pickSort(sortParam, sorts);
+  const rows = sort.apply(fetched);
 
   return (
     <>
@@ -132,6 +154,7 @@ export default async function PersonsAdminPage({
           className="flex-1 min-w-[220px]"
         />
         {includeMerged && <input type="hidden" name="show_merged" value="1" />}
+        {sort.param && <input type="hidden" name="sort" value={sort.param} />}
         <a
           href={includeMerged ? `?${q ? `q=${encodeURIComponent(q)}` : ""}` : `?show_merged=1${q ? `&q=${encodeURIComponent(q)}` : ""}`}
           className="rounded-md border border-border/60 px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-muted/60 hover:text-foreground"
@@ -199,6 +222,9 @@ export default async function PersonsAdminPage({
               {rows.length} shown
             </span>
           </CardTitle>
+          <CardAction>
+            <SortControl {...sort.control} />
+          </CardAction>
         </CardHeader>
         <CardContent>
           {rows.length === 0 ? (

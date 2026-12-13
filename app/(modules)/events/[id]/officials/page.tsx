@@ -8,9 +8,11 @@ import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { canEditEvent } from "@/lib/auth/roles";
 import { OFFICIAL_ROLE_ORDER } from "@/lib/ui-config";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/form-field";
 import { NativeSelect } from "@/components/ui/native-select";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import {
   EVENT_ROLES,
   EVENT_ROLE_LABELS,
@@ -21,7 +23,7 @@ import {
 
 type OfficialLite = Pick<Official, "id" | "full_name" | "roles" | "home_state">;
 
-type RosterRow = Pick<EventOfficial, "id" | "official_id" | "event_role">;
+type RosterRow = Pick<EventOfficial, "id" | "official_id" | "event_role" | "created_at">;
 
 type EnrichedRosterRow = RosterRow & {
   official: OfficialLite | null;
@@ -29,11 +31,14 @@ type EnrichedRosterRow = RosterRow & {
 
 export default async function EventOfficialsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string }>;
 }) {
   await requireModuleAccess("events");
   const { id } = await params;
+  const sp = await searchParams;
   const [detail, session] = await Promise.all([loadEventDetail(id), getSessionUser()]);
   if (!detail) notFound();
   const { event } = detail;
@@ -46,7 +51,7 @@ export default async function EventOfficialsPage({
     await Promise.all([
       supabase
         .from("event_officials")
-        .select("id, official_id, event_role")
+        .select("id, official_id, event_role, created_at")
         .eq("event_id", id)
         .order("created_at"),
       supabase
@@ -66,14 +71,26 @@ export default async function EventOfficialsPage({
     officialMap.set(o.id, o);
   }
 
-  const enriched: EnrichedRosterRow[] = ((roster ?? []) as RosterRow[])
-    .map((a) => ({ ...a, official: officialMap.get(a.official_id) ?? null }))
-    .sort(
-      (a, b) =>
-        (OFFICIAL_ROLE_ORDER[a.event_role] ?? 99) -
-          (OFFICIAL_ROLE_ORDER[b.event_role] ?? 99) ||
-        (a.official?.full_name ?? "").localeCompare(b.official?.full_name ?? ""),
-    );
+  // The first is the default: by name within each role, as sorted just below.
+  // The role sections themselves always stay in the same order.
+  const sorts: SortOption<EnrichedRosterRow>[] = [
+    { key: "default", label: "Default order", value: () => 0 },
+    { key: "name", label: "Name", value: (r) => r.official?.full_name },
+    { key: "state", label: "Home state", value: (r) => r.official?.home_state },
+    { key: "added", label: "Date added", value: (r) => r.created_at, desc: true },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+
+  const enriched: EnrichedRosterRow[] = sort.apply(
+    ((roster ?? []) as RosterRow[])
+      .map((a) => ({ ...a, official: officialMap.get(a.official_id) ?? null }))
+      .sort(
+        (a, b) =>
+          (OFFICIAL_ROLE_ORDER[a.event_role] ?? 99) -
+            (OFFICIAL_ROLE_ORDER[b.event_role] ?? 99) ||
+          (a.official?.full_name ?? "").localeCompare(b.official?.full_name ?? ""),
+      ),
+  );
 
   const grouped = new Map<EventRole, EnrichedRosterRow[]>();
   for (const row of enriched) {
@@ -95,6 +112,9 @@ export default async function EventOfficialsPage({
             <CardTitle className="text-base">
               Event roster ({enriched.length})
             </CardTitle>
+            <CardAction>
+              <SortControl {...sort.control} />
+            </CardAction>
           </CardHeader>
           <CardContent>
             {enriched.length === 0 ? (

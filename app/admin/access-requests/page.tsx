@@ -3,11 +3,13 @@ import { Check, X } from "lucide-react";
 import { approveRoleGrant, rejectRoleGrant } from "./actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/session";
 import { ROLE_LABELS, type PlatformRole } from "@/lib/auth/roles";
 import { fmtDateShort } from "@/lib/format-utils";
+import { pickSort, type SortOption } from "@/lib/sort";
 
 type PendingGrant = {
   id: string;
@@ -18,8 +20,13 @@ type PendingGrant = {
 type Profile = { email: string; full_name: string | null };
 type GymRef = { name: string; approval_status: string };
 
-export default async function AccessRequestsPage() {
+export default async function AccessRequestsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sort?: string }>;
+}) {
   await requireAdmin();
+  const sp = await searchParams;
   const admin = createAdminClient();
   // Requester profile + gym are embedded (user_id hint: reviewed_by is also
   // an FK to profiles) so the page is a single query.
@@ -31,10 +38,18 @@ export default async function AccessRequestsPage() {
     .eq("status", "pending")
     .order("requested_at", { ascending: true });
 
-  const rows = (grants ?? []) as unknown as (PendingGrant & {
-    profile: Profile | null;
-    gym: GymRef | null;
-  })[];
+  type Row = PendingGrant & { profile: Profile | null; gym: GymRef | null };
+
+  // The first is the default: oldest request first, as the query returns them.
+  const sorts: SortOption<Row>[] = [
+    { key: "requested", label: "Date requested", value: (r) => r.requested_at },
+    { key: "name", label: "Name", value: (r) => r.profile?.full_name ?? r.profile?.email },
+    { key: "email", label: "Email", value: (r) => r.profile?.email },
+    { key: "role", label: "Role", value: (r) => ROLE_LABELS[r.role] },
+    { key: "gym", label: "Gym", value: (r) => r.gym?.name },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+  const rows = sort.apply((grants ?? []) as unknown as Row[]);
 
   return (
     <Card>
@@ -45,6 +60,9 @@ export default async function AccessRequestsPage() {
             {rows.length} awaiting
           </span>
         </CardTitle>
+        <CardAction>
+          <SortControl {...sort.control} />
+        </CardAction>
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (

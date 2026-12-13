@@ -18,14 +18,17 @@ import { canEditEvent } from "@/lib/auth/roles";
 import { CLEARANCE_STATUS_META } from "@/lib/ui-config";
 import { fighterProRecord, initials } from "@/lib/text-utils";
 import { ageFromDob } from "@/lib/format-utils";
+import { pickSort, type SortOption } from "@/lib/sort";
+import { weightClassesForSport } from "@/lib/weight-classes";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/form-field";
 import { ToastedForm } from "@/components/forms/toasted-form";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { SortControl } from "@/components/sort-control";
 import { SummaryTile } from "@/components/summary-tile";
 import { GymLogo } from "@/components/gym-logo";
 import { WeightClassSelect } from "@/components/weight-class-select";
@@ -98,11 +101,14 @@ function gymName(f: { gym: string | null; gym_id: string | null; gym_ref: { name
 
 export default async function EventFightersPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string; sort2?: string }>;
 }) {
   await requireModuleAccess("events");
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = db();
 
   const [detail, session, rosterRes, { data: registry }, { data: gyms }, signupRes] = await Promise.all([
@@ -157,12 +163,37 @@ export default async function EventFightersPage({
 
   const medicalsRequired = event.medicals_required !== false;
   const asOf = `${event.event_date}T23:59:59`;
-  const rows = roster.map((entry) => {
+  const unsortedRows = roster.map((entry) => {
     const clearance = medicalsRequired && entry.fighter
       ? fighterClearanceSummary(entry.fighter.medical as FighterMedicalRecord[], undefined, asOf)
       : null;
     return { entry, clearance, matchup: matchups.get(entry.fighter_id) ?? null };
   });
+
+  // The first is the default: confirmed, then pending, then withdrawn, by
+  // name within each. That is the order the roster is already in.
+  const eventClasses = weightClassesForSport(event.primary_sport);
+  const sorts: SortOption<(typeof unsortedRows)[number]>[] = [
+    { key: "default", label: "Default order", value: () => 0 },
+    { key: "name", label: "Name", value: (r) => r.entry.fighter?.full_name },
+    { key: "gym", label: "Gym", value: (r) => (r.entry.fighter ? gymName(r.entry.fighter) : null) },
+    { key: "status", label: "Status", value: (r) => STATUS_ORDER[r.entry.status] },
+    {
+      key: "weight",
+      label: "Weight class",
+      value: (r) =>
+        eventClasses?.find((c) => c.name.toLowerCase() === r.entry.weight_class?.toLowerCase())
+          ?.upper_lbs,
+    },
+    {
+      key: "target",
+      label: "Target weight",
+      value: (r) => (r.entry.target_weight_lbs != null ? num(r.entry.target_weight_lbs) : null),
+    },
+    { key: "bout", label: "Bout", value: (r) => r.matchup?.number },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+  const rows = sort.apply(unsortedRows);
 
   const active = rows.filter((r) => r.entry.status !== "withdrawn");
   const confirmed = rows.filter((r) => r.entry.status === "confirmed").length;
@@ -175,24 +206,32 @@ export default async function EventFightersPage({
   // Public sign-ups waiting for a decision, each with any registry fighter of
   // the same name so staff can link instead of creating a duplicate.
   const registryList = (registry ?? []) as unknown as RegistryFighter[];
+  type SignupRow = Pick<
+    EventRegistration,
+    | "id"
+    | "full_name"
+    | "email"
+    | "phone"
+    | "gym_name"
+    | "weight_class"
+    | "wins"
+    | "losses"
+    | "draws"
+    | "additional_info"
+    | "created_at"
+  >;
+  // The first is the default: oldest sign-up first, as the query returns them.
+  const signupSorts: SortOption<SignupRow>[] = [
+    { key: "signed", label: "Date signed up", value: (s) => s.created_at },
+    { key: "name", label: "Name", value: (s) => s.full_name },
+    { key: "gym", label: "Gym", value: (s) => s.gym_name },
+    { key: "weight", label: "Weight class", value: (s) => s.weight_class },
+    { key: "wins", label: "Wins", value: (s) => s.wins, desc: true },
+  ];
+  const sort2 = pickSort(sp.sort2, signupSorts);
   const signups = signupRes.error
     ? null
-    : (
-        (signupRes.data ?? []) as Pick<
-          EventRegistration,
-          | "id"
-          | "full_name"
-          | "email"
-          | "phone"
-          | "gym_name"
-          | "weight_class"
-          | "wins"
-          | "losses"
-          | "draws"
-          | "additional_info"
-          | "created_at"
-        >[]
-      ).map((s) => ({
+    : sort2.apply((signupRes.data ?? []) as SignupRow[]).map((s) => ({
         ...s,
         matches: registryList.filter(
           (f) => f.full_name.trim().toLowerCase() === s.full_name.toLowerCase(),
@@ -233,6 +272,9 @@ export default async function EventFightersPage({
               <Users className="h-4 w-4" />
               Fighter roster ({roster.length})
             </CardTitle>
+            <CardAction>
+              <SortControl {...sort.control} />
+            </CardAction>
           </CardHeader>
           <CardContent>
             {canEdit && rows.length > 0 && (
@@ -474,6 +516,9 @@ export default async function EventFightersPage({
                     <ClipboardList className="h-4 w-4" />
                     Public sign-ups ({signups.length})
                   </CardTitle>
+                  <CardAction>
+                    <SortControl {...sort2.control} paramName="sort2" />
+                  </CardAction>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <ToastedForm

@@ -6,16 +6,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
 import { KanbanBoard } from "@/components/views/kanban";
 import { CardGrid, CompactList, TableShell, TileGrid } from "@/components/views/containers";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { pickView } from "@/lib/view-mode";
 import { SPORTS, type Ruleset, type SanctioningBody } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
 
 const VIEWS = ["list", "card", "grid", "compact", "kanban"] as const;
 
-type Search = { q?: string; sport?: string; sb?: string; view?: string };
+type Search = { q?: string; sport?: string; sb?: string; view?: string; sort?: string };
 
 type SbLite = Pick<SanctioningBody, "id" | "name" | "abbreviation">;
 
@@ -40,7 +42,7 @@ export default async function RulesListPage({
   searchParams: Promise<Search>;
 }) {
   await requireModuleAccess("rules");
-  const { q = "", sport = "", sb = "", view: rawView } = await searchParams;
+  const { q = "", sport = "", sb = "", view: rawView, sort: rawSort } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
   const supabase = db();
@@ -58,7 +60,28 @@ export default async function RulesListPage({
   const sbMap = new Map<string, SbLite>();
   for (const s of (sbs ?? []) as SbLite[]) sbMap.set(s.id, s);
 
-  const list = ((rulesets ?? []) as RulesetRow[]).filter((r) => {
+  // The first is the default: by name, as the query returns them.
+  const sorts: SortOption<RulesetRow>[] = [
+    { key: "name", label: "Name", value: (r) => r.name },
+    { key: "sport", label: "Sport", value: (r) => r.sport },
+    {
+      key: "body",
+      label: "Sanctioning body",
+      // House rules have no body, so they go last.
+      value: (r) => (r.sanctioning_body_id ? sbLabel(r, sbMap) : null),
+    },
+    {
+      key: "rounds",
+      label: "Rounds",
+      value: (r) => r.rounds_championship ?? r.rounds_non_championship,
+      desc: true,
+    },
+    { key: "length", label: "Round length", value: (r) => r.round_length_minutes, desc: true },
+    { key: "scoring", label: "Scoring", value: (r) => r.scoring_mode },
+  ];
+  const sort = pickSort(rawSort, sorts);
+
+  const list = sort.apply((rulesets ?? []) as RulesetRow[]).filter((r) => {
     if (sport && r.sport !== sport) return false;
     if (sb) {
       if (sb === "__none__" && r.sanctioning_body_id) return false;
@@ -88,6 +111,7 @@ export default async function RulesListPage({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
           <Button
             variant="outline"
@@ -114,6 +138,7 @@ export default async function RulesListPage({
         className="mb-4 grid gap-2 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-[2fr_1fr_1fr_auto]"
       >
         {view !== VIEWS[0] && <input type="hidden" name="view" value={view} />}
+        {sort.param && <input type="hidden" name="sort" value={sort.param} />}
         <label className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input

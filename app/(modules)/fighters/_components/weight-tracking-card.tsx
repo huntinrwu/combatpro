@@ -155,8 +155,11 @@ export function WeightTrackingCard({
 
 function trendDelta(log: FighterWeightLogEntry[]): number | null {
   if (log.length < 2) return null;
-  const latest = toNum(log[0].weight_lbs);
-  const prev = toNum(log[1].weight_lbs);
+  // The log can arrive in any order the viewer sorted it by, so find the two
+  // newest entries here.
+  const newestFirst = [...log].sort((a, b) => b.recorded_at.localeCompare(a.recorded_at));
+  const latest = toNum(newestFirst[0].weight_lbs);
+  const prev = toNum(newestFirst[1].weight_lbs);
   if (latest == null || prev == null) return null;
   return latest - prev;
 }

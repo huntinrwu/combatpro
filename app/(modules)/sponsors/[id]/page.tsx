@@ -8,12 +8,15 @@ import { fmtDateShort as fmtEventDate } from "@/lib/format-utils";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 import { MediaField } from "@/components/forms/media-field";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  SPONSOR_TIERS,
   compareSponsorTier,
   fmtMoney,
   num,
@@ -46,11 +49,14 @@ function SponsorDetailRow({
 
 export default async function SponsorDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string }>;
 }) {
   await requireModuleAccess("sponsors");
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = db();
 
   const [session, { data: sponsor }, { data: slots }] = await Promise.all([
@@ -121,6 +127,28 @@ export default async function SponsorDetailPage({
     if (ea && eb) return eb.event_date.localeCompare(ea.event_date);
     return compareSponsorTier(a.tier, b.tier);
   });
+
+  const slotSorts: SortOption<SlotRow>[] = [
+    { key: "default", label: "Default order", value: () => 0 },
+    { key: "date", label: "Event date", value: (s) => eventMap.get(s.event_id)?.event_date, desc: true },
+    { key: "event", label: "Event", value: (s) => eventMap.get(s.event_id)?.name },
+    { key: "tier", label: "Tier", value: (s) => SPONSOR_TIERS.findIndex((t) => t.value === s.tier) },
+    // Money the viewer can't see must not show through the order either, so
+    // private rows count as blank and go last.
+    {
+      key: "amount",
+      label: "Amount",
+      value: (s) => (canSeeSlot(s) ? num(s.contract_value) : null),
+      desc: true,
+    },
+    {
+      key: "paid",
+      label: "Payment status",
+      value: (s) => (canSeeSlot(s) ? (s.paid_at ? "Paid" : "Due") : null),
+    },
+  ];
+  const slotSort = pickSort(sp.sort, slotSorts);
+  const slotRows = slotSort.apply(sortedSlots);
 
   return (
     <>
@@ -220,6 +248,11 @@ export default async function SponsorDetailPage({
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Event history</CardTitle>
+              {sortedSlots.length > 1 && (
+                <CardAction>
+                  <SortControl {...slotSort.control} />
+                </CardAction>
+              )}
             </CardHeader>
             <CardContent>
               {sortedSlots.length === 0 ? (
@@ -229,7 +262,7 @@ export default async function SponsorDetailPage({
                 </p>
               ) : (
                 <ul className="divide-y divide-border/60">
-                  {sortedSlots.map((s) => {
+                  {slotRows.map((s) => {
                     const evt = eventMap.get(s.event_id);
                     const visible = canSeeSlot(s);
                     const itemLabel =

@@ -8,21 +8,29 @@ import { loadEventDetail } from "../_lib/event-detail";
 import { db } from "@/lib/db/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import {
   computeEventPnL,
   fmtMoney,
+  ledgerCategoryLabel,
+  num,
   purseBreakdown,
+  type LedgerEntry,
   type Vendor,
 } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
 
 export default async function EventFinancialsTabPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string }>;
 }) {
   await requireModuleAccess("events");
   const { id } = await params;
+  const sp = await searchParams;
   const [detail, { data: vendors }] = await Promise.all([
     loadEventDetail(id),
     db().from("vendors").select("id, name").order("name"),
@@ -43,6 +51,21 @@ export default async function EventFinancialsTabPage({
 
   const pnl = computeEventPnL(entries, payoutNet);
 
+  // One sort for both the revenue and the expense list. The first is the
+  // default: oldest entry first, as loaded.
+  const vendorNames = new Map(
+    ((vendors ?? []) as Pick<Vendor, "id" | "name">[]).map((v) => [v.id, v.name]),
+  );
+  const sorts: SortOption<LedgerEntry>[] = [
+    { key: "added", label: "Date added", value: (e) => e.created_at },
+    { key: "name", label: "Name", value: (e) => e.label },
+    { key: "category", label: "Category", value: (e) => ledgerCategoryLabel(e) },
+    { key: "vendor", label: "Vendor", value: (e) => (e.vendor_id ? vendorNames.get(e.vendor_id) : null) },
+    { key: "amount", label: "Amount", value: (e) => num(e.amount), desc: true },
+    { key: "paid", label: "Date paid", value: (e) => e.received_at, desc: true },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="lg:col-span-2 space-y-4">
@@ -51,12 +74,15 @@ export default async function EventFinancialsTabPage({
             <LineChart className="h-4 w-4" />
             Revenue &amp; expenses
           </div>
-          <FinancialsExportButton eventId={id} />
+          <div className="flex items-center gap-2">
+            <SortControl {...sort.control} />
+            <FinancialsExportButton eventId={id} />
+          </div>
         </div>
 
         <FinancialsCard
           eventId={id}
-          entries={entries}
+          entries={sort.apply(entries)}
           vendors={(vendors ?? []) as Pick<Vendor, "id" | "name">[]}
         />
       </div>

@@ -8,8 +8,10 @@ import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { canEditEvent } from "@/lib/auth/roles";
 import { fmtDateShort } from "@/lib/format-utils";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
 import { ToastedForm } from "@/components/forms/toasted-form";
 import {
   EVENT_FILES_BUCKET,
@@ -24,11 +26,14 @@ type FileWithUrl = EventFile & { url: string | null };
 
 export default async function EventFilesPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string; sort2?: string }>;
 }) {
   await requireModuleAccess("events");
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = db();
   const [detail, session, filesRes] = await Promise.all([
     loadEventDetail(id),
@@ -73,9 +78,27 @@ export default async function EventFilesPage({
     files = visible.map((f, i) => ({ ...f, url: signed?.[i]?.signedUrl ?? null }));
   }
 
+  // The first is the default: newest upload first, as the query returns them.
+  const photoSorts: SortOption<FileWithUrl>[] = [
+    { key: "added", label: "Date added", value: (f) => f.created_at, desc: true },
+    { key: "name", label: "Name", value: (f) => f.filename },
+    { key: "size", label: "Size", value: (f) => f.size_bytes, desc: true },
+  ];
+  const otherSorts: SortOption<FileWithUrl>[] = [
+    ...photoSorts,
+    { key: "type", label: "Type", value: (f) => EVENT_FILE_CATEGORY_LABELS[f.category] },
+  ];
+  const sort = pickSort(sp.sort, photoSorts);
+  const sort2 = pickSort(sp.sort2, otherSorts);
+
+  // Posters are not sortable: the newest one is the main poster.
   const posters = files.filter((f) => f.category === "poster");
-  const images = files.filter((f) => f.category !== "poster" && isImageType(f.content_type));
-  const others = files.filter((f) => f.category !== "poster" && !isImageType(f.content_type));
+  const images = sort
+    .apply(files)
+    .filter((f) => f.category !== "poster" && isImageType(f.content_type));
+  const others = sort2
+    .apply(files)
+    .filter((f) => f.category !== "poster" && !isImageType(f.content_type));
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
@@ -108,6 +131,9 @@ export default async function EventFilesPage({
               <ImageIcon className="h-4 w-4" />
               Photos ({images.length})
             </CardTitle>
+            <CardAction>
+              <SortControl {...sort.control} />
+            </CardAction>
           </CardHeader>
           <CardContent>
             {images.length === 0 ? (
@@ -127,6 +153,9 @@ export default async function EventFilesPage({
                 <FileText className="h-4 w-4" />
                 Other files ({others.length})
               </CardTitle>
+              <CardAction>
+                <SortControl {...sort2.control} paramName="sort2" />
+              </CardAction>
             </CardHeader>
             <CardContent>
               {others.length === 0 ? (

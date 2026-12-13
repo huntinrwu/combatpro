@@ -5,9 +5,11 @@ import { db } from "@/lib/db/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
 import { KanbanBoard } from "@/components/views/kanban";
 import { CardGrid, CompactList, TableShell, TileGrid } from "@/components/views/containers";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { pickView } from "@/lib/view-mode";
 import type { Gym } from "@/lib/db/types";
 import { GymLogo } from "@/components/gym-logo";
@@ -15,7 +17,7 @@ import { requireModuleAccess } from "@/lib/auth/session";
 
 const VIEWS = ["list", "card", "grid", "compact", "kanban"] as const;
 
-type Search = { q?: string; state?: string; view?: string };
+type Search = { q?: string; state?: string; view?: string; sort?: string };
 
 // Only the columns the views render or the search filter reads.
 type GymRow = Pick<Gym, "id" | "name" | "city" | "state" | "notes" | "logo_url"> & {
@@ -29,7 +31,7 @@ export default async function GymsListPage({
   searchParams: Promise<Search>;
 }) {
   await requireModuleAccess("gyms");
-  const { q = "", state = "", view: rawView } = await searchParams;
+  const { q = "", state = "", view: rawView, sort: rawSort } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
   const supabase = db();
@@ -56,7 +58,17 @@ export default async function GymsListPage({
   const rosterCount = new Map<string, number>();
   for (const g of gymRows) rosterCount.set(g.id, g.fighters[0]?.count ?? 0);
 
-  const list = gymRows.filter((g) => {
+  // The first is the default: by name, as the query returns them.
+  const sorts: SortOption<(typeof gymRows)[number]>[] = [
+    { key: "name", label: "Name", value: (g) => g.name },
+    { key: "coach", label: "Head coach", value: (g) => g.head_coach },
+    { key: "city", label: "City", value: (g) => g.city },
+    { key: "state", label: "State", value: (g) => g.state },
+    { key: "roster", label: "Roster size", value: (g) => rosterCount.get(g.id) ?? 0, desc: true },
+  ];
+  const sort = pickSort(rawSort, sorts);
+
+  const list = sort.apply(gymRows).filter((g) => {
     if (state && (g.state ?? "").toLowerCase() !== state.toLowerCase()) return false;
     if (q) {
       const needle = q.toLowerCase();
@@ -87,6 +99,7 @@ export default async function GymsListPage({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
           <Button
             render={
@@ -105,6 +118,7 @@ export default async function GymsListPage({
       >
         {/* Preserve view when filtering */}
         {view !== VIEWS[0] && <input type="hidden" name="view" value={view} />}
+        {sort.param && <input type="hidden" name="sort" value={sort.param} />}
         <label className="relative">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input

@@ -14,10 +14,11 @@ import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
 import { DetailRow } from "@/components/detail-row";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { PersonNoBadge } from "@/components/person-no-badge";
 import { PersonRoleNav } from "@/components/person-role-nav";
+import { SortControl } from "@/components/sort-control";
 import { Textarea } from "@/components/ui/textarea";
 import { COACH_ROLE_LABELS } from "@/lib/db/types";
 import type {
@@ -32,6 +33,7 @@ import type {
   Promotion,
 } from "@/lib/db/types";
 import { ageFromDob, fmtDateShort } from "@/lib/format-utils";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { cmToFeetIn, cmToIn } from "@/lib/units";
 
 // Shape of the bouts → event → promotion embed below (both to-one).
@@ -48,13 +50,32 @@ type EventClassRow = Pick<
   "id" | "weight_class" | "competing_as" | "target_weight_lbs" | "status" | "notes"
 > & { event: { id: string; name: string; event_date: string } | null };
 
+type PromotionFought = {
+  promotion: Pick<Promotion, "id" | "name" | "abbreviation">;
+  count: number;
+  lastDate: string;
+};
+
+const RESULT_ORDER: Record<FightRecord["result"], number> = {
+  win: 0,
+  loss: 1,
+  draw: 2,
+  no_contest: 3,
+};
+
+// These cards start folded shut; the sort control only shows once one is open.
+const SORT_ACTION_CLASS = "group-data-[state=closed]/card:hidden";
+
 export default async function FighterDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string; sort2?: string; sort3?: string; sort4?: string }>;
 }) {
   await requireModuleAccess("fighters");
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = db();
   const [
     session,
@@ -142,6 +163,32 @@ export default async function FighterDetailPage({
   const eventClasses = ((rawEventClasses ?? []) as unknown as EventClassRow[])
     .filter((r) => r.event)
     .sort((a, b) => b.event!.event_date.localeCompare(a.event!.event_date));
+  const eventSorts: SortOption<EventClassRow>[] = [
+    { key: "date", label: "Date", value: (r) => r.event!.event_date, desc: true },
+    { key: "event", label: "Event", value: (r) => r.event!.name },
+    { key: "class", label: "Weight class", value: (r) => r.weight_class },
+    { key: "target", label: "Target weight", value: (r) => r.target_weight_lbs == null ? null : Number(r.target_weight_lbs) },
+  ];
+  const eventSort = pickSort(sp.sort, eventSorts);
+  const eventList = eventSort.apply(eventClasses);
+
+  const recordSorts: SortOption<FightRecord>[] = [
+    { key: "date", label: "Date", value: (r) => r.fight_date, desc: true },
+    { key: "opponent", label: "Opponent", value: (r) => r.opponent_name },
+    { key: "result", label: "Result", value: (r) => RESULT_ORDER[r.result] },
+    { key: "method", label: "Method", value: (r) => r.method },
+    { key: "event", label: "Event", value: (r) => r.event_name },
+  ];
+  const recordSort = pickSort(sp.sort2, recordSorts);
+  const recordList = recordSort.apply((fightRecords ?? []) as FightRecord[]);
+
+  const weightSorts: SortOption<FighterWeightLogEntry>[] = [
+    { key: "date", label: "Date", value: (e) => e.recorded_at, desc: true },
+    { key: "weight", label: "Weight", value: (e) => Number(e.weight_lbs), desc: true },
+    { key: "source", label: "Source", value: (e) => e.source },
+  ];
+  const weightSort = pickSort(sp.sort4, weightSorts);
+  const weightList = weightSort.apply((weightLog ?? []) as FighterWeightLogEntry[]);
 
   const heightParts = cmToFeetIn(fighter.height_cm);
   const gymList = (gyms ?? []) as Pick<Gym, "id" | "name">[];
@@ -153,10 +200,7 @@ export default async function FighterDetailPage({
 
   // One entry per promotion: how many of this fighter's bouts ran under it
   // and the latest event date.
-  const promotionStats = new Map<
-    string,
-    { promotion: Pick<Promotion, "id" | "name" | "abbreviation">; count: number; lastDate: string }
-  >();
+  const promotionStats = new Map<string, PromotionFought>();
   for (const b of (rawBouts ?? []) as unknown as FighterBoutRow[]) {
     const promotion = b.event?.promotion;
     if (!b.event || !promotion) continue;
@@ -168,6 +212,15 @@ export default async function FighterDetailPage({
 
   const promotionsFought = Array.from(promotionStats.values())
     .sort((a, b) => b.count - a.count || b.lastDate.localeCompare(a.lastDate));
+  // Already most bouts first (latest appearance breaking ties), so sorting by
+  // bouts again changes nothing: that is the default.
+  const promotionSorts: SortOption<PromotionFought>[] = [
+    { key: "bouts", label: "Bouts", value: (p) => p.count, desc: true },
+    { key: "name", label: "Name", value: (p) => p.promotion.name },
+    { key: "last", label: "Last appeared", value: (p) => p.lastDate, desc: true },
+  ];
+  const promotionSort = pickSort(sp.sort3, promotionSorts);
+  const promotionList = promotionSort.apply(promotionsFought);
 
   return (
     <>
@@ -406,6 +459,11 @@ export default async function FighterDetailPage({
               <Scale className="h-4 w-4" />
               Events ({eventClasses.length})
             </CardTitle>
+            {eventClasses.length > 1 && (
+              <CardAction className={SORT_ACTION_CLASS}>
+                <SortControl {...eventSort.control} />
+              </CardAction>
+            )}
           </CardHeader>
           <CardContent>
             <p className="mb-3 text-xs text-muted-foreground">
@@ -425,7 +483,7 @@ export default async function FighterDetailPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {eventClasses.map((r) => (
+                  {eventList.map((r) => (
                     <tr key={r.id} className={r.status === "withdrawn" ? "text-muted-foreground" : ""}>
                       <td className="px-3 py-2">
                         <Link href={`/events/${r.event!.id}/fighters`} className="hover:underline">
@@ -462,11 +520,16 @@ export default async function FighterDetailPage({
               {(fightRecords ?? []).length} bout{(fightRecords ?? []).length === 1 ? "" : "s"} listed
             </span>
           </CardTitle>
+          {recordList.length > 1 && (
+            <CardAction className={SORT_ACTION_CLASS}>
+              <SortControl {...recordSort.control} paramName="sort2" />
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent>
           <FightRecordsCard
             fighterId={fighter.id}
-            records={(fightRecords ?? []) as FightRecord[]}
+            records={recordList}
             declared={{
               pro: { w: fighter.pro_wins, l: fighter.pro_losses, d: fighter.pro_draws },
               am: { w: fighter.am_wins, l: fighter.am_losses, d: fighter.am_draws },
@@ -482,6 +545,11 @@ export default async function FighterDetailPage({
             <Landmark className="h-4 w-4" />
             Promotions fought under ({promotionsFought.length})
           </CardTitle>
+          {promotionsFought.length > 1 && (
+            <CardAction className={SORT_ACTION_CLASS}>
+              <SortControl {...promotionSort.control} paramName="sort3" />
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent>
           {promotionsFought.length === 0 ? (
@@ -491,7 +559,7 @@ export default async function FighterDetailPage({
             </p>
           ) : (
             <ul className="divide-y divide-border/60">
-              {promotionsFought.map(({ promotion, count, lastDate }) => (
+              {promotionList.map(({ promotion, count, lastDate }) => (
                 <li key={promotion.id} className="py-2">
                   <Link
                     href={`/promotions/${promotion.id}`}
@@ -531,13 +599,18 @@ export default async function FighterDetailPage({
               <Scale className="h-4 w-4" />
               Weight tracking
             </CardTitle>
+            {weightList.length > 1 && (
+              <CardAction className={SORT_ACTION_CLASS}>
+                <SortControl {...weightSort.control} paramName="sort4" />
+              </CardAction>
+            )}
           </CardHeader>
           <CardContent>
             <WeightTrackingCard
               fighterId={fighter.id}
               walkingWeightLbs={fighter.walking_weight_lbs}
               walkingWeightUpdatedAt={fighter.walking_weight_updated_at}
-              log={(weightLog ?? []) as FighterWeightLogEntry[]}
+              log={weightList}
               isStaff={session?.isStaff ?? false}
             />
           </CardContent>

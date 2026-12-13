@@ -5,7 +5,8 @@ import { CashFlowBarChart, HBarBreakdown } from "../_components/bar-chart";
 import { db } from "@/lib/db/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
 import { SummaryTile } from "@/components/summary-tile";
 import {
   fmtMoney,
@@ -17,6 +18,7 @@ import {
   type PaymentMethod,
   type Vendor,
 } from "@/lib/db/types";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { requireModuleAccess } from "@/lib/auth/session";
 import { eventOwnerScope } from "@/lib/auth/event-scope";
 
@@ -36,7 +38,7 @@ const RANGE_LABEL: Record<string, string> = {
   all: "All time",
 };
 
-type Search = { range?: string };
+type Search = { range?: string; sort?: string };
 
 type CashFlowEntry = Pick<
   LedgerEntry,
@@ -87,7 +89,8 @@ export default async function CashFlowPage({
 }) {
   const viewer = await requireModuleAccess("payments");
   const ownerScope = eventOwnerScope(viewer);
-  const { range: rawRange } = await searchParams;
+  const sp = await searchParams;
+  const rawRange = sp.range;
   const range = rawRange && RANGE_DAYS[rawRange] ? rawRange : "90d";
   const days = RANGE_DAYS[range];
 
@@ -201,7 +204,7 @@ export default async function CashFlowPage({
     }))
     .sort((a, b) => b.amount - a.amount);
 
-  const eventRows = [...byEvent.values()]
+  const topEvents = [...byEvent.values()]
     .flatMap((v) =>
       v.event
         ? [
@@ -216,6 +219,18 @@ export default async function CashFlowPage({
     )
     .sort((a, b) => b.expense - a.expense)
     .slice(0, 5);
+
+  // The list is always the five biggest spenders; sorting only reorders those
+  // five. The first is the default: most spent first, as picked above.
+  const sorts: SortOption<(typeof topEvents)[number]>[] = [
+    { key: "spend", label: "Spend", value: (r) => r.expense, desc: true },
+    { key: "revenue", label: "Revenue", value: (r) => r.revenue, desc: true },
+    { key: "net", label: "Net", value: (r) => r.net, desc: true },
+    { key: "name", label: "Name", value: (r) => r.event.name },
+    { key: "date", label: "Date", value: (r) => r.event.event_date, desc: true },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+  const eventRows = sort.apply(topEvents);
 
   return (
     <>
@@ -423,6 +438,9 @@ export default async function CashFlowPage({
         <Card className="mt-6">
           <CardHeader>
             <CardTitle className="text-base">Events driving spend</CardTitle>
+            <CardAction>
+              <SortControl {...sort.control} />
+            </CardAction>
           </CardHeader>
           <CardContent className="p-0">
             <ul className="divide-y divide-border/60">

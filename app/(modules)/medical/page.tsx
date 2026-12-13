@@ -3,7 +3,8 @@ import { AlertCircle, CheckCircle2, Clock, HeartPulse, Search } from "lucide-rea
 
 import { db } from "@/lib/db/client";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
 import {
   CLEARANCE_STATUS_RANK,
   MEDICAL_RECORD_KINDS,
@@ -15,6 +16,7 @@ import {
   type MedicalRecordKind,
 } from "@/lib/db/types";
 import { fmtDateShort } from "@/lib/format-utils";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { CLEARANCE_STATUS_META as STATUS_META } from "@/lib/ui-config";
 import { requireModuleAccess } from "@/lib/auth/session";
 
@@ -44,8 +46,13 @@ function soonestExpiry(records: RecordRow[]): RecordRow | null {
   return best;
 }
 
-export default async function MedicalPage() {
+export default async function MedicalPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sort?: string }>;
+}) {
   await requireModuleAccess("medical");
+  const sp = await searchParams;
   const supabase = db();
   const [{ data: fighters }, { data: records }] = await Promise.all([
     supabase.from("fighters").select("id, full_name, primary_sport").order("full_name"),
@@ -59,7 +66,7 @@ export default async function MedicalPage() {
     recordsByFighter.set(r.fighter_id, arr);
   }
 
-  const rows = ((fighters ?? []) as FighterRow[]).map((f) => {
+  const urgencyOrder = ((fighters ?? []) as FighterRow[]).map((f) => {
     const fRecords = recordsByFighter.get(f.id) ?? [];
     // The summary only reads kind / issued_on / expires_on, all selected above.
     const summary = fighterClearanceSummary(fRecords as FighterMedicalRecord[]);
@@ -67,7 +74,7 @@ export default async function MedicalPage() {
     return { fighter: f, summary, soonestExpiry: soon };
   });
 
-  rows.sort((a, b) => {
+  urgencyOrder.sort((a, b) => {
     const rank =
       CLEARANCE_STATUS_RANK[b.summary.worstStatus] - CLEARANCE_STATUS_RANK[a.summary.worstStatus];
     if (rank !== 0) return rank;
@@ -75,6 +82,23 @@ export default async function MedicalPage() {
     const bExp = b.soonestExpiry?.expires_on ?? "9999-12-31";
     return aExp < bExp ? -1 : aExp > bExp ? 1 : 0;
   });
+
+  // The first is the default: the urgency order built just above (worst
+  // status first, then soonest expiry), which one value cannot express.
+  const sorts: SortOption<(typeof urgencyOrder)[number]>[] = [
+    { key: "default", label: "Default order", value: () => 0 },
+    { key: "name", label: "Name", value: (r) => r.fighter.full_name },
+    { key: "sport", label: "Sport", value: (r) => r.fighter.primary_sport },
+    {
+      key: "status",
+      label: "Status",
+      value: (r) => CLEARANCE_STATUS_RANK[r.summary.worstStatus],
+      desc: true,
+    },
+    { key: "expires", label: "Next expiry", value: (r) => r.soonestExpiry?.expires_on },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+  const rows = sort.apply(urgencyOrder);
 
   const totals: Record<ClearanceStatus, number> = { active: 0, expiring: 0, expired: 0, missing: 0 };
   for (const r of rows) totals[r.summary.worstStatus]++;
@@ -87,7 +111,7 @@ export default async function MedicalPage() {
           <h1 className="font-heading text-3xl font-semibold tracking-tight">Medical</h1>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">
-          Clearance dashboard. Sorted by soonest-expiring first — expired and missing at the top.
+          Clearance dashboard. By default, expired and missing are at the top, then soonest to expire.
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <Badge variant="outline" className={STATUS_META.expired.className}>
@@ -115,6 +139,9 @@ export default async function MedicalPage() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Fighters ({rows.length})</CardTitle>
+            <CardAction>
+              <SortControl {...sort.control} />
+            </CardAction>
           </CardHeader>
           <CardContent className="p-0">
             <div className="divide-y divide-border">

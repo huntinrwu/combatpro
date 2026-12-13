@@ -7,6 +7,7 @@ import { EVENT_STATUS_VARIANT as STATUS_VARIANT } from "@/lib/ui-config";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LedgerList, LedgerRow } from "@/components/ui/ledger-list";
+import { SortControl } from "@/components/sort-control";
 import { SummaryTile } from "@/components/summary-tile";
 import {
   computeEventPnL,
@@ -16,6 +17,7 @@ import {
   type EventRow,
   type LedgerEntry,
 } from "@/lib/db/types";
+import { pickSort, type SortOption } from "@/lib/sort";
 import { requireModuleAccess } from "@/lib/auth/session";
 import { eventOwnerScope } from "@/lib/auth/event-scope";
 
@@ -32,8 +34,13 @@ type PurseRow = Pick<
 >;
 type LedgerRowData = Pick<LedgerEntry, "event_id" | "entry_type" | "amount">;
 
-export default async function PaymentsPage() {
+export default async function PaymentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sort?: string }>;
+}) {
   const viewer = await requireModuleAccess("payments");
+  const sp = await searchParams;
   const ownerScope = eventOwnerScope(viewer);
   const supabase = db();
   const [{ data: events }, { data: bouts }, { data: purses }, { data: ledger }] =
@@ -81,7 +88,7 @@ export default async function PaymentsPage() {
     ledgerByEvent.set(l.event_id, arr);
   }
 
-  const rows = (
+  const eventRows = (
     (events ?? []) as Pick<EventRow, "id" | "name" | "status" | "event_date" | "venue">[]
   ).map((e) => {
     const ps = eventPurses.get(e.id) ?? [];
@@ -106,6 +113,24 @@ export default async function PaymentsPage() {
       pnl,
     };
   });
+
+  // The first is the default: newest event first, as the query returns them.
+  const sorts: SortOption<(typeof eventRows)[number]>[] = [
+    { key: "date", label: "Date", value: (r) => r.event.event_date, desc: true },
+    { key: "name", label: "Name", value: (r) => r.event.name },
+    { key: "status", label: "Status", value: (r) => r.event.status },
+    { key: "net", label: "Net P&L", value: (r) => r.pnl.net, desc: true },
+    { key: "revenue", label: "Revenue", value: (r) => r.pnl.revenue, desc: true },
+    {
+      key: "costs",
+      label: "Costs",
+      value: (r) => r.pnl.expenses + r.pnl.purses,
+      desc: true,
+    },
+    { key: "paid", label: "Corners paid", value: (r) => r.paid, desc: true },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+  const rows = sort.apply(eventRows);
 
   // Totals
   let sumGross = 0;
@@ -182,6 +207,7 @@ export default async function PaymentsPage() {
         title="Events"
         count={rows.length}
         icon={CalendarDays}
+        action={<SortControl {...sort.control} />}
         empty="No events yet."
       >
         {rows.map((r) => (

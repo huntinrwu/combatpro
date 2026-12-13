@@ -2,10 +2,12 @@ import { Check, X } from "lucide-react";
 
 import { approveGym, rejectGym } from "./actions";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SortControl } from "@/components/sort-control";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/session";
 import { fmtDateShort } from "@/lib/format-utils";
+import { pickSort, type SortOption } from "@/lib/sort";
 
 type PendingGym = {
   id: string;
@@ -17,8 +19,13 @@ type PendingGym = {
 
 type Profile = { email: string; full_name: string | null };
 
-export default async function GymApprovalsPage() {
+export default async function GymApprovalsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ sort?: string }>;
+}) {
   await requireAdmin();
+  const sp = await searchParams;
   const admin = createAdminClient();
   const { data: gyms } = await admin
     .from("gyms")
@@ -28,7 +35,22 @@ export default async function GymApprovalsPage() {
     .eq("approval_status", "pending")
     .order("created_at", { ascending: true });
 
-  const rows = (gyms ?? []) as unknown as (PendingGym & { submitter: Profile | null })[];
+  type Row = PendingGym & { submitter: Profile | null };
+
+  // The first is the default: oldest submission first, as the query returns them.
+  const sorts: SortOption<Row>[] = [
+    { key: "submitted", label: "Date submitted", value: (g) => g.created_at },
+    { key: "name", label: "Name", value: (g) => g.name },
+    { key: "city", label: "City", value: (g) => g.city },
+    { key: "state", label: "State", value: (g) => g.state },
+    {
+      key: "submitter",
+      label: "Submitted by",
+      value: (g) => g.submitter?.full_name ?? g.submitter?.email,
+    },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+  const rows = sort.apply((gyms ?? []) as unknown as Row[]);
 
   return (
     <Card>
@@ -39,6 +61,9 @@ export default async function GymApprovalsPage() {
             {rows.length} awaiting
           </span>
         </CardTitle>
+        <CardAction>
+          <SortControl {...sort.control} />
+        </CardAction>
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (

@@ -10,6 +10,8 @@ import { fmtDateLong as fmtEventDate, fmtTime } from "@/lib/format-utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SortControl } from "@/components/sort-control";
+import { pickSort, type SortOption } from "@/lib/sort";
 import {
   num,
   weighInStatus,
@@ -36,11 +38,14 @@ type RosterRow = Pick<
 
 export default async function WeighInsPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ sort?: string }>;
 }) {
   await requireModuleAccess("events");
   const { id } = await params;
+  const sp = await searchParams;
 
   // The sheet is the event's roster: every fighter weighs in, whether or not
   // they have been matched on a bout yet.
@@ -76,7 +81,7 @@ export default async function WeighInsPage({
     }
   }
 
-  const rows = ((rosterRes.data ?? []) as unknown as RosterRow[])
+  const unsortedRows = ((rosterRes.data ?? []) as unknown as RosterRow[])
     // Withdrawn fighters drop off the sheet unless they are still on a bout.
     .filter((r) => r.fighter && (r.status !== "withdrawn" || boutOf.has(r.fighter_id)))
     .map((r) => {
@@ -108,6 +113,19 @@ export default async function WeighInsPage({
     // Lightest first; fighters with no weight set go last.
     .sort((a, b) => (a.limit ?? 9999) - (b.limit ?? 9999) || a.name.localeCompare(b.name));
 
+  // The first is the default: lightest target first, the order set just above.
+  const sorts: SortOption<(typeof unsortedRows)[number]>[] = [
+    { key: "target", label: "Target weight", value: (r) => r.limit },
+    { key: "name", label: "Name", value: (r) => r.name },
+    { key: "gym", label: "Gym", value: (r) => r.gym },
+    { key: "bout", label: "Bout", value: (r) => r.bout?.order },
+    { key: "weighin", label: "Weigh-in", value: (r) => r.actual },
+    { key: "over", label: "Over or under", value: (r) => r.overage, desc: true },
+    { key: "recorded", label: "Time recorded", value: (r) => r.at, desc: true },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+  const rows = sort.apply(unsortedRows);
+
   const weighed = rows.filter((r) => r.actual != null).length;
   const overRows = rows.filter((r) => r.status === "over");
   const underRows = rows.filter((r) => r.status === "under");
@@ -121,7 +139,10 @@ export default async function WeighInsPage({
           <span className="font-medium">Official weigh-ins</span>
           <span className="text-muted-foreground">— rapid entry sheet</span>
         </div>
-        <PrintButton />
+        <div className="flex items-center gap-2">
+          <SortControl {...sort.control} />
+          <PrintButton />
+        </div>
       </div>
 
       <header className="mb-4 hidden border-b border-border pb-4 print:block">
