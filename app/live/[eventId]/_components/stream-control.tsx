@@ -82,7 +82,7 @@ export function StreamControl({
 
         {/* This event's own stream page. The link and code never change, so
             they can be shared or printed before the stream starts. */}
-        <div className="flex items-center gap-3 rounded-lg border border-border p-3">
+        <div className="flex min-w-0 items-center gap-3 rounded-lg border border-border p-3">
           {streamQr && (
             // SVG produced by the qrcode library from our own URL.
             <div
@@ -90,7 +90,7 @@ export function StreamControl({
               dangerouslySetInnerHTML={{ __html: streamQr }}
             />
           )}
-          <div className="min-w-0 space-y-2 text-sm">
+          <div className="min-w-0 flex-1 space-y-2 text-sm">
             <p className="text-xs text-muted-foreground">
               {stream
                 ? "Viewers watch on this event's page."
@@ -100,9 +100,9 @@ export function StreamControl({
               href={streamUrl}
               target="_blank"
               rel="noopener"
-              className="flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
+              className="flex min-w-0 items-center gap-1 underline underline-offset-4 hover:text-foreground"
             >
-              <span className="truncate">{streamUrl.replace(/^https?:\/\//, "")}</span>
+              <span className="min-w-0 truncate">{streamUrl.replace(/^https?:\/\//, "")}</span>
               <ExternalLink className="h-3.5 w-3.5 shrink-0" />
             </a>
             <Button
@@ -154,7 +154,7 @@ export function StreamControl({
           </div>
         )}
 
-        <form action={startAction} className="grid gap-3">
+        <form action={startAction} className="grid min-w-0 gap-3">
           <input type="hidden" name="event_id" value={eventId} />
           <FormField
             label={stream ? "Switch to a different YouTube link" : "YouTube live link"}
