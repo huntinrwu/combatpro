@@ -13,7 +13,7 @@ import {
   type MedicalRecordKind,
 } from "@/lib/db/types";
 
-type NormalizedResult = "win" | "loss" | "draw" | "no_contest" | null;
+type NormalizedResult = "win" | "loss" | "draw" | "no_contest" | "exhibition" | null;
 
 export type PassportBoutNormalizedRow = {
   event_name: string;
@@ -66,6 +66,7 @@ function normalizedResultLabel(r: NormalizedResult, boutClass: "pro" | "amateur"
   if (r === "win") return `Win (${tag})`;
   if (r === "loss") return `Loss (${tag})`;
   if (r === "draw") return `Draw (${tag})`;
+  if (r === "exhibition") return "Exhibition";
   return `NC (${tag})`;
 }
 

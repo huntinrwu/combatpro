@@ -1,4 +1,4 @@
-import { RotateCcw, Trophy } from "lucide-react";
+import { Handshake, RotateCcw, Trophy } from "lucide-react";
 
 import { clearBoutResult, declareBoutResult } from "../actions";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import {
   BOUT_CLASSES,
   BOUT_METHODS,
   BOUT_OUTCOMES,
+  NO_WINNER_LABEL,
   type Bout,
   type BoutMethod,
   type BoutOutcome,
@@ -27,6 +28,7 @@ export function ResultCard({
   suggestion,
   declaredMethodLabel,
   winnerName,
+  noWinnerFirst,
 }: {
   bout: Bout;
   eventId: string;
@@ -36,6 +38,8 @@ export function ResultCard({
   suggestion: Suggestion | null;
   declaredMethodLabel: string | null;
   winnerName: string | null;
+  // Smokers and non-scoring bouts: lead with the one-click "no winner" result.
+  noWinnerFirst: boolean;
 }) {
   const isDeclared = Boolean(bout.result);
 
@@ -56,10 +60,13 @@ export function ResultCard({
             <div className="mt-1 font-heading text-2xl font-semibold">
               {bout.result === "draw" && "Draw"}
               {bout.result === "no_contest" && "No contest"}
+              {bout.result === "exhibition" && NO_WINNER_LABEL}
               {winnerName && <>Winner: {winnerName}</>}
             </div>
             <div className="mt-1 text-sm text-muted-foreground">
-              {declaredMethodLabel}
+              {bout.result === "exhibition"
+                ? "Counts as experience for both fighters. No win or loss on either record."
+                : declaredMethodLabel}
               {bout.round_finished && (
                 <>
                   {" "}
@@ -74,6 +81,28 @@ export function ResultCard({
               <Button size="sm" variant="ghost" type="submit">
                 <RotateCcw className="h-3.5 w-3.5" />
                 Clear result
+              </Button>
+            </form>
+          </div>
+        )}
+
+        {noWinnerFirst && !isDeclared && (
+          <div className="mb-4 flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-3 text-sm">
+            <div className="flex-1">
+              <div className="font-medium">No winner or loser?</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">
+                Marks the bout as fought. It goes in both fighters&apos; history and counts as
+                experience, with no win or loss on either record.
+              </div>
+            </div>
+            <form action={declareBoutResult}>
+              <input type="hidden" name="bout_id" value={bout.id} />
+              <input type="hidden" name="event_id" value={eventId} />
+              <input type="hidden" name="result" value="exhibition" />
+              <input type="hidden" name="bout_class" value={bout.bout_class} />
+              <Button type="submit" size="sm">
+                <Handshake className="h-3.5 w-3.5" />
+                Fought, no winner
               </Button>
             </form>
           </div>
@@ -127,17 +156,21 @@ export function ResultCard({
                 <option key={o.value} value={o.value}>
                   {o.value === "red" && (red?.full_name ? `${red.full_name} wins` : o.label)}
                   {o.value === "blue" && (blue?.full_name ? `${blue.full_name} wins` : o.label)}
-                  {(o.value === "draw" || o.value === "no_contest") && o.label}
+                  {o.value !== "red" && o.value !== "blue" && o.label}
                 </option>
               ))}
             </NativeSelect>
           </FormField>
 
-          <FormField label="Method" htmlFor="method" required>
+          <FormField
+            label="Method"
+            htmlFor="method"
+            required
+            hint="Not needed when there is no winner."
+          >
             <NativeSelect
               id="method"
               name="method"
-              required
               defaultValue={bout.method ?? suggestion?.method ?? ""}
             >
               <option value="" disabled>

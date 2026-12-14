@@ -32,6 +32,7 @@ function winnerLabel(bout: Bout, red: Fighter | null, blue: Fighter | null): str
   if (bout.result === "red") return `Winner: ${red?.full_name ?? "Red corner"}`;
   if (bout.result === "blue") return `Winner: ${blue?.full_name ?? "Blue corner"}`;
   if (bout.result === "draw") return "Draw";
+  if (bout.result === "exhibition") return "Exhibition, no winner";
   return "No contest";
 }
 

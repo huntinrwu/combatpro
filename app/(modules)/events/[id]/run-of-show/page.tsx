@@ -227,6 +227,7 @@ export default async function RunOfShowPage({
                           {b.result === "blue" && "Blue wins"}
                           {b.result === "draw" && "Draw"}
                           {b.result === "no_contest" && "NC"}
+                          {b.result === "exhibition" && "No winner"}
                           {b.method && (
                             <span className="ml-1 text-muted-foreground">
                               · {b.method.replace(/_/g, " ")}

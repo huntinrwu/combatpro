@@ -61,6 +61,7 @@ const RESULT_ORDER: Record<FightRecord["result"], number> = {
   loss: 1,
   draw: 2,
   no_contest: 3,
+  exhibition: 4,
 };
 
 // These cards start folded shut; the sort control only shows once one is open.
@@ -307,6 +308,15 @@ export default async function FighterDetailPage({
               {fighter.am_wins}-{fighter.am_losses}-{fighter.am_draws}
             </span>
           </span>
+          {(fighter.exhibitions ?? 0) > 0 && (
+            <>
+              <span>·</span>
+              <span title="Bouts with no winner: smokers and exhibitions. They count as experience.">
+                <span className="font-mono">{fighter.exhibitions}</span> exhibition
+                {fighter.exhibitions === 1 ? "" : "s"}
+              </span>
+            </>
+          )}
         </div>
       </header>
 
@@ -533,6 +543,7 @@ export default async function FighterDetailPage({
             declared={{
               pro: { w: fighter.pro_wins, l: fighter.pro_losses, d: fighter.pro_draws },
               am: { w: fighter.am_wins, l: fighter.am_losses, d: fighter.am_draws },
+              exhibitions: fighter.exhibitions ?? 0,
             }}
             isStaff={session?.isStaff ?? false}
           />

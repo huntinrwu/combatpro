@@ -51,7 +51,7 @@ type GroupKey = (typeof GROUPS)[number]["key"];
 // Only the columns the list views render — the full row carries contact
 // info, notes, licenses etc. that this page never shows.
 const LIST_COLUMNS =
-  "id, full_name, nickname, primary_sport, weight_class, gym, gym_id, photo_url, pro_wins, pro_losses, pro_draws, am_wins, am_losses, am_draws, created_at";
+  "id, full_name, nickname, primary_sport, weight_class, gym, gym_id, photo_url, pro_wins, pro_losses, pro_draws, am_wins, am_losses, am_draws, exhibitions, created_at";
 
 type FighterRow = Pick<
   Fighter,
@@ -69,6 +69,7 @@ type FighterRow = Pick<
   | "am_wins"
   | "am_losses"
   | "am_draws"
+  | "exhibitions"
   | "created_at"
 >;
 

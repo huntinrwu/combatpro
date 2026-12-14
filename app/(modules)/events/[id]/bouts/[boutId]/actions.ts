@@ -24,6 +24,7 @@ function outcomesForFighters(
   if (bout === "red") return { red: "win", blue: "loss" };
   if (bout === "blue") return { red: "loss", blue: "win" };
   if (bout === "draw") return { red: "draw", blue: "draw" };
+  if (bout === "exhibition") return { red: "exhibition", blue: "exhibition" };
   return { red: "no_contest", blue: "no_contest" };
 }
 
@@ -105,7 +106,8 @@ async function syncFightRecordsForBout(bout_id: string) {
   }
 
   if (rows.length) {
-    await supabase.from("fight_records").insert(rows);
+    const { error } = await supabase.from("fight_records").insert(rows);
+    if (error) dbErr(error);
   }
 }
 
@@ -206,12 +208,19 @@ export async function declareBoutResult(formData: FormData) {
   const bout_id = formData.get("bout_id")?.toString();
   const event_id = formData.get("event_id")?.toString();
   const result = formData.get("result")?.toString() as BoutOutcome | undefined;
-  const method = formData.get("method")?.toString() as BoutMethod | undefined;
+  // A bout with no winner has no method to pick; it is always "exhibition".
+  const method: BoutMethod | undefined =
+    result === "exhibition"
+      ? "exhibition"
+      : (formData.get("method")?.toString() as BoutMethod | undefined) || undefined;
   const bout_class =
     (formData.get("bout_class")?.toString() as BoutClass | undefined) ?? "pro";
 
   if (!bout_id || !event_id || !result || !method) {
     throw new Error("bout, result, and method are required.");
+  }
+  if (method === "exhibition" && result !== "exhibition") {
+    throw new Error('"Exhibition" is only for a bout with no winner.');
   }
 
   const supabase = db();

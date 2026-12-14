@@ -243,7 +243,15 @@ export async function saveDeclaredRecord(formData: FormData) {
   const fighter_id = str(formData.get("fighter_id"));
   if (!fighter_id) throw new Error("Missing fighter.");
 
-  const fields = ["pro_wins", "pro_losses", "pro_draws", "am_wins", "am_losses", "am_draws"] as const;
+  const fields = [
+    "pro_wins",
+    "pro_losses",
+    "pro_draws",
+    "am_wins",
+    "am_losses",
+    "am_draws",
+    "exhibitions",
+  ] as const;
   const payload: Record<string, number> = {};
   for (const f of fields) {
     const n = toInt(formData.get(f));

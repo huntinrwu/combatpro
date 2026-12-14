@@ -20,6 +20,7 @@ const OUTCOME_TONE: Record<FightOutcome, string> = {
   loss: "text-red-700 dark:text-red-300",
   draw: "text-muted-foreground",
   no_contest: "text-muted-foreground",
+  exhibition: "text-muted-foreground",
 };
 
 function tallyByConfidence(records: FightRecord[]) {
@@ -42,7 +43,7 @@ function record(records: FightRecord[]): { w: number; l: number; d: number; nc: 
     if (r.result === "win") w++;
     else if (r.result === "loss") l++;
     else if (r.result === "draw") d++;
-    else nc++;
+    else if (r.result === "no_contest") nc++;
   }
   return { w, l, d, nc };
 }
@@ -58,6 +59,7 @@ export function FightRecordsCard({
   declared: {
     pro: { w: number; l: number; d: number };
     am: { w: number; l: number; d: number };
+    exhibitions: number;
   };
   isStaff: boolean;
 }) {
@@ -275,6 +277,7 @@ function DeclaredRecordForm({
   declared: {
     pro: { w: number; l: number; d: number };
     am: { w: number; l: number; d: number };
+    exhibitions: number;
   };
 }) {
   return (
@@ -302,6 +305,21 @@ function DeclaredRecordForm({
           />
         </label>
       ))}
+      <label
+        className="text-[10px] uppercase tracking-wide text-muted-foreground"
+        title="Bouts with no winner: smokers and exhibitions. They count as experience."
+      >
+        Exhib.
+        <input
+          name="exhibitions"
+          type="number"
+          min={0}
+          max={999}
+          required
+          defaultValue={declared.exhibitions}
+          className="mt-0.5 block h-7 w-14 rounded-md border border-input bg-transparent px-1.5 text-xs text-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-input/30"
+        />
+      </label>
       <Button type="submit" size="sm" variant="outline">
         Save record
       </Button>

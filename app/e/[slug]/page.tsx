@@ -778,6 +778,7 @@ function BoutCard({
           )}
           {bout.result === "draw" && "Draw"}
           {bout.result === "no_contest" && "No contest"}
+          {bout.result === "exhibition" && "Exhibition, no winner"}
           {bout.method && ` · via ${bout.method.replace(/_/g, " ")}`}
           {bout.round_finished && ` · R${bout.round_finished}`}
           {bout.time_finished && ` (${bout.time_finished})`}
