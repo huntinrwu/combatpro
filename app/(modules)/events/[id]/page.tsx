@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  NO_WINNER_LABEL,
   checkinProgress,
   type Bout,
   type BoutFighterCheck,
@@ -146,6 +147,7 @@ export default async function EventBoutsTabPage({
                           `${b.blue?.full_name ?? "Blue"} def. ${b.red?.full_name ?? "Red"}`}
                         {b.result === "draw" && "Draw"}
                         {b.result === "no_contest" && "No contest"}
+                        {b.result === "exhibition" && NO_WINNER_LABEL}
                       </Badge>
                       <span className="text-muted-foreground">
                         via {b.method?.replace(/_/g, " ")}

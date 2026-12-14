@@ -23,6 +23,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import {
   BOUT_METHODS,
   BOUT_OUTCOMES,
+  NO_WINNER_LABEL,
   type Bout,
   type BoutDocument,
   type Fighter,
@@ -169,7 +170,13 @@ export default async function EventFinalizePage({
       ) : (
         <ol className="space-y-3">
           {rows.map((b) => (
-            <BoutFinalizeRow key={b.id} bout={b} eventId={event.id} />
+            <BoutFinalizeRow
+              key={b.id}
+              bout={b}
+              eventId={event.id}
+              // Smokers have no winners: start each open bout on "no winner".
+              noWinnerFirst={event.event_type === "smoker"}
+            />
           ))}
         </ol>
       )}
@@ -177,7 +184,15 @@ export default async function EventFinalizePage({
   );
 }
 
-function BoutFinalizeRow({ bout, eventId }: { bout: BoutRow; eventId: string }) {
+function BoutFinalizeRow({
+  bout,
+  eventId,
+  noWinnerFirst,
+}: {
+  bout: BoutRow;
+  eventId: string;
+  noWinnerFirst: boolean;
+}) {
   const winnerName =
     bout.result === "red"
       ? bout.red?.full_name ?? "Red"
@@ -187,7 +202,9 @@ function BoutFinalizeRow({ bout, eventId }: { bout: BoutRow; eventId: string }) 
           ? "Draw"
           : bout.result === "no_contest"
             ? "No contest"
-            : null;
+            : bout.result === "exhibition"
+              ? NO_WINNER_LABEL
+              : null;
 
   return (
     <Card>
@@ -224,7 +241,12 @@ function BoutFinalizeRow({ bout, eventId }: { bout: BoutRow; eventId: string }) 
         </Link>
       </CardHeader>
       <CardContent className="grid gap-4 pt-0 md:grid-cols-2">
-        <ResultForm bout={bout} eventId={eventId} winnerName={winnerName} />
+        <ResultForm
+          bout={bout}
+          eventId={eventId}
+          winnerName={winnerName}
+          noWinnerFirst={noWinnerFirst}
+        />
         <ReportPanel bout={bout} eventId={eventId} />
       </CardContent>
     </Card>
@@ -235,10 +257,12 @@ function ResultForm({
   bout,
   eventId,
   winnerName,
+  noWinnerFirst,
 }: {
   bout: BoutRow;
   eventId: string;
   winnerName: string | null;
+  noWinnerFirst: boolean;
 }) {
   return (
     <form action={declareBoutResult} className="space-y-3 rounded-lg border border-border/70 p-3">
@@ -279,7 +303,7 @@ function ResultForm({
           <NativeSelect
             id={`res_${bout.id}`}
             name="result"
-            defaultValue={bout.result ?? ""}
+            defaultValue={bout.result ?? (noWinnerFirst ? "exhibition" : "")}
             required
           >
             <option value="" disabled>
@@ -300,7 +324,7 @@ function ResultForm({
           <NativeSelect
             id={`m_${bout.id}`}
             name="method"
-            defaultValue={bout.method ?? ""}
+            defaultValue={bout.method ?? (noWinnerFirst ? "exhibition" : "")}
             required
           >
             <option value="" disabled>

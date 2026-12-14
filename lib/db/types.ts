@@ -74,6 +74,9 @@ export type Fighter = {
   am_wins: number;
   am_losses: number;
   am_draws: number;
+  // Bouts with no winner (smokers, exhibitions): experience, not W-L-D.
+  // Missing until migration 0056 is applied.
+  exhibitions?: number | null;
   photo_url: string | null;
   contact_email: string | null;
   contact_phone: string | null;
@@ -383,13 +386,19 @@ export const EVENT_ROLE_LABELS: Record<EventRole, string> = {
   inspector: "Inspector",
 };
 
-export type BoutOutcome = "red" | "blue" | "draw" | "no_contest";
+// "exhibition": the bout was fought but has no winner or loser (smokers,
+// exhibitions). It counts as experience for both fighters, not as W-L-D.
+export type BoutOutcome = "red" | "blue" | "draw" | "no_contest" | "exhibition";
+
+// Shown wherever a declared result is named.
+export const NO_WINNER_LABEL = "Fought, no winner";
 
 export const BOUT_OUTCOMES: { value: BoutOutcome; label: string }[] = [
   { value: "red", label: "Red corner wins" },
   { value: "blue", label: "Blue corner wins" },
   { value: "draw", label: "Draw" },
   { value: "no_contest", label: "No contest" },
+  { value: "exhibition", label: "No winner (smoker / exhibition)" },
 ];
 
 export type BoutMethod =
@@ -403,7 +412,8 @@ export type BoutMethod =
   | "draw_split"
   | "draw_majority"
   | "dq"
-  | "nc";
+  | "nc"
+  | "exhibition";
 
 export const BOUT_METHODS: { value: BoutMethod; label: string }[] = [
   { value: "ko", label: "KO — knockout" },
@@ -417,6 +427,7 @@ export const BOUT_METHODS: { value: BoutMethod; label: string }[] = [
   { value: "draw_majority", label: "Draw — majority" },
   { value: "dq", label: "Disqualification" },
   { value: "nc", label: "No contest" },
+  { value: "exhibition", label: "Exhibition — no decision" },
 ];
 
 // Auto-suggest a decision result from scorecards. Returns null if not decidable
@@ -470,7 +481,8 @@ export function suggestResultFromScorecards(
 
 // Per-fighter W/L/D delta for a bout result. `no_contest` and any result with
 // a missing corner produces no impact — matches the backfill in migration 0004.
-export type RecordColumn = "wins" | "losses" | "draws";
+// An exhibition adds to each fighter's exhibition count instead of W/L/D.
+export type RecordColumn = "wins" | "losses" | "draws" | "exhibitions";
 export type FighterRecordDelta = { fighter_id: string; column: RecordColumn };
 
 export function computeRecordDeltas(
@@ -479,6 +491,11 @@ export function computeRecordDeltas(
   blue_id: string | null,
 ): FighterRecordDelta[] {
   if (!result || result === "no_contest") return [];
+  if (result === "exhibition") {
+    return [red_id, blue_id]
+      .filter((id): id is string => Boolean(id))
+      .map((fighter_id) => ({ fighter_id, column: "exhibitions" as const }));
+  }
   if (result === "red") {
     const out: FighterRecordDelta[] = [];
     if (red_id) out.push({ fighter_id: red_id, column: "wins" });
@@ -499,6 +516,8 @@ export function computeRecordDeltas(
 }
 
 export function fighterColumnFor(bout_class: BoutClass, column: RecordColumn): string {
+  // One count for both classes: an exhibition is neither a pro nor an amateur result.
+  if (column === "exhibitions") return "exhibitions";
   const prefix = bout_class === "pro" ? "pro_" : "am_";
   return `${prefix}${column}`;
 }
@@ -942,7 +961,7 @@ export type FighterClassPreference = {
 export const FIGHT_CONFIDENCE = ["verified", "corroborated", "reported", "disputed"] as const;
 export type FightConfidence = (typeof FIGHT_CONFIDENCE)[number];
 
-export const FIGHT_OUTCOMES = ["win", "loss", "draw", "no_contest"] as const;
+export const FIGHT_OUTCOMES = ["win", "loss", "draw", "no_contest", "exhibition"] as const;
 export type FightOutcome = (typeof FIGHT_OUTCOMES)[number];
 
 export const FIGHT_CONFIDENCE_META: Record<

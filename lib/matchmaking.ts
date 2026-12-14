@@ -42,10 +42,22 @@ type RecordFields = {
   am_wins: number;
   am_losses: number;
   am_draws: number;
+  // Bouts with no winner (smokers, exhibitions). Missing on rows read without it.
+  exhibitions?: number | null;
 };
 
+// Every time the fighter has actually fought: exhibitions count as experience
+// even though they are not wins, losses or draws.
 export function totalFights(f: RecordFields): number {
-  return f.pro_wins + f.pro_losses + f.pro_draws + f.am_wins + f.am_losses + f.am_draws;
+  return (
+    f.pro_wins +
+    f.pro_losses +
+    f.pro_draws +
+    f.am_wins +
+    f.am_losses +
+    f.am_draws +
+    (f.exhibitions ?? 0)
+  );
 }
 
 export function totalWins(f: RecordFields): number {

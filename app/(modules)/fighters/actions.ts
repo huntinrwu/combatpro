@@ -221,7 +221,7 @@ export async function backfillDeclaredFightRecords(formData: FormData) {
   if (!fighter) throw new Error("Fighter not found.");
 
   const existingRows = (existing ?? []) as Array<{
-    result: "win" | "loss" | "draw" | "no_contest";
+    result: "win" | "loss" | "draw" | "no_contest" | "exhibition";
     is_pro: boolean;
   }>;
   const have: DeclaredCounts = {
@@ -229,7 +229,8 @@ export async function backfillDeclaredFightRecords(formData: FormData) {
     am: { win: 0, loss: 0, draw: 0 },
   };
   for (const r of existingRows) {
-    if (r.result === "no_contest") continue;
+    // Neither counts toward W-L-D.
+    if (r.result === "no_contest" || r.result === "exhibition") continue;
     have[r.is_pro ? "pro" : "am"][r.result]++;
   }
   const missing = (declared: number, recorded: number) => Math.max(0, declared - recorded);

@@ -418,6 +418,7 @@ export default async function BoutDetailPage({
         suggestion={suggestion}
         declaredMethodLabel={declaredMethodLabel}
         winnerName={winnerName}
+        noWinnerFirst={event.event_type === "smoker" || !scored}
       />
 
       <Card className="mb-6">

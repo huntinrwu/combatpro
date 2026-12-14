@@ -33,6 +33,7 @@ export function ResultForm({
           {bout.result === "blue" && `${bout.blue?.full_name ?? "Blue corner"} wins`}
           {bout.result === "draw" && "Draw"}
           {bout.result === "no_contest" && "No contest"}
+          {bout.result === "exhibition" && "Fought, no winner"}
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <form action={advanceToNextBout}>
@@ -103,6 +104,7 @@ export function ResultForm({
       <div className="flex gap-2">
         {outcomeBtn("draw", "Draw", "neutral")}
         {outcomeBtn("no_contest", "No contest", "neutral")}
+        {outcomeBtn("exhibition", "No winner", "neutral")}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -110,7 +112,9 @@ export function ResultForm({
           <span className="mb-1 block uppercase tracking-widest">Method</span>
           <NativeSelect
             name="method"
-            required
+            // A bout with no winner has no method to choose.
+            required={outcome !== "exhibition"}
+            disabled={outcome === "exhibition"}
             defaultValue=""
             className="border-white/20 bg-white/5 text-white"
           >
@@ -157,7 +161,8 @@ export function ResultForm({
       </Button>
       <p className="text-[11px] text-white/40">
         Pick a corner button above, choose method, then declare. Fighter records update
-        automatically.
+        automatically. &quot;No winner&quot; is for smokers and exhibitions: it counts as
+        experience, not as a win or loss.
       </p>
     </form>
   );

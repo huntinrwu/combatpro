@@ -73,7 +73,9 @@ export async function GET(
           ? null
           : outcome === "no_contest"
             ? "no_contest"
-            : outcome === "draw"
+            : outcome === "exhibition"
+              ? "exhibition"
+              : outcome === "draw"
               ? "draw"
               : (isRed && outcome === "red") || (!isRed && outcome === "blue")
                 ? "win"
