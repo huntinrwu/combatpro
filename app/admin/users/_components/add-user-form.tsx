@@ -33,7 +33,7 @@ export function AddUserForm() {
         label="Starting password"
         htmlFor="nu_password"
         required
-        hint="At least 8 characters. Give it to them yourself."
+        hint="Give it to them yourself. They choose their own when they first sign in."
       >
         <Input
           id="nu_password"

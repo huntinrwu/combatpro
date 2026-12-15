@@ -26,26 +26,25 @@ export type SessionUser = {
   // Set when an admin is previewing the app as an employee — same edit surface
   // as staff, but no user-management (isAdmin becomes false).
   viewAsEmployee: boolean;
+  // Set when an admin is using the app as one specific person: every other
+  // field here (id, roles, person) is then that person's, not the admin's.
+  viewAsUser: { id: string; name: string } | null;
   personId: string | null;
   personNo: number | null;
+  // An admin gave them a starting password: they choose their own on /welcome
+  // before using the app.
+  mustSetPassword: boolean;
 };
 
-// Value is a PlatformRole, "employee", or absent.
+// Value is a PlatformRole, "employee", "user:<profile id>", or absent.
 export const VIEW_AS_COOKIE = "cp:view-as";
 
-// Cached per request. Anon (unsigned) → null.
-export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
-  // getClaims verifies the JWT locally (asymmetric signing keys) instead of
-  // the getUser() round-trip to Supabase Auth on every render.
-  const supabase = await createClient();
-  const { data: claimsData } = await supabase.auth.getClaims();
-  const userId = claimsData?.claims.sub;
-  if (!userId) return null;
+export const VIEW_AS_USER_PREFIX = "user:";
 
-  // Admin client dodges the RLS trip round-trip on profiles/grants for the
-  // owning user (the RLS policies allow it anyway; this is just latency).
+// One account's profile and role grants. The admin client dodges the RLS
+// round-trip (the policies allow the owner anyway; this is just latency).
+async function loadAccount(userId: string) {
   const admin = createAdminClient();
-
   const [{ data: profile }, { data: grants }] = await Promise.all([
     admin
       .from("profiles")
@@ -60,14 +59,9 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
         person_id: string | null;
         persons: { person_no: number } | null;
       }>(),
-    admin
-      .from("user_role_grants")
-      .select("role, status")
-      .eq("user_id", userId),
+    admin.from("user_role_grants").select("role, status").eq("user_id", userId),
   ]);
-
   if (!profile) return null;
-  const personNo = profile.persons?.person_no ?? null;
 
   const approvedRoles: PlatformRole[] = [];
   const pendingRoles: PlatformRole[] = [];
@@ -75,6 +69,24 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     if (g.status === "approved") approvedRoles.push(g.role);
     else if (g.status === "pending") pendingRoles.push(g.role);
   }
+  return { profile, approvedRoles, pendingRoles };
+}
+
+// Cached per request. Anon (unsigned) → null.
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+  // getClaims verifies the JWT locally (asymmetric signing keys) instead of
+  // the getUser() round-trip to Supabase Auth on every render.
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = claimsData?.claims.sub;
+  if (!userId) return null;
+
+  // Admin client dodges the RLS trip round-trip on profiles/grants for the
+  // owning user (the RLS policies allow it anyway; this is just latency).
+  const account = await loadAccount(userId);
+  if (!account) return null;
+  const { profile, approvedRoles, pendingRoles } = account;
+  const personNo = profile.persons?.person_no ?? null;
 
   // Admin is a strict superset of staff for permission purposes.
   const rawElevated = profile.is_staff || profile.is_admin;
@@ -89,6 +101,33 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   // staff selecting "employee" would be a no-op, so we ignore it.
   const viewAsEmployee = profile.is_admin && rawViewAs === "employee" && !viewAsRole;
 
+  // Admin-only: use the app as one specific person. Everything is theirs
+  // (id, roles, linked person), so pages show exactly what they would see;
+  // the actual* flags keep the way back.
+  if (profile.is_admin && rawViewAs?.startsWith(VIEW_AS_USER_PREFIX)) {
+    const target = await loadAccount(rawViewAs.slice(VIEW_AS_USER_PREFIX.length));
+    if (target && target.profile.id !== profile.id) {
+      const t = target.profile;
+      return {
+        id: t.id,
+        email: t.email,
+        fullName: t.full_name,
+        isStaff: t.is_staff || t.is_admin,
+        actualIsStaff: profile.is_staff,
+        isAdmin: t.is_admin,
+        actualIsAdmin: true,
+        approvedRoles: target.approvedRoles,
+        pendingRoles: target.pendingRoles,
+        viewAsRole: null,
+        viewAsEmployee: false,
+        viewAsUser: { id: t.id, name: t.full_name ?? t.email },
+        personId: t.person_id,
+        personNo: t.persons?.person_no ?? null,
+        mustSetPassword: false,
+      };
+    }
+  }
+
   return {
     id: profile.id,
     email: profile.email,
@@ -101,14 +140,17 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     pendingRoles,
     viewAsRole,
     viewAsEmployee,
+    viewAsUser: null,
     personId: profile.person_id,
     personNo,
+    mustSetPassword: claimsData?.claims.app_metadata?.must_set_password === true,
   };
 });
 
 export async function requireUser(): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (user.mustSetPassword) redirect("/welcome");
   return user;
 }
 

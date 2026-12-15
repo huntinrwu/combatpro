@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { ViewAsBanner } from "@/components/view-as-banner";
 import { getSessionUser } from "@/lib/auth/session";
+import { createAdminClient } from "@/lib/supabase/server";
 import { visibleModules } from "@/lib/modules";
 
 const geistSans = Geist({
@@ -59,8 +60,20 @@ export default async function RootLayout({
         actualIsAdmin: session.actualIsAdmin,
         viewAsRole: session.viewAsRole,
         viewAsEmployee: session.viewAsEmployee,
+        viewAsUser: session.viewAsUser,
       }
     : null;
+  // People an admin can view the app as (the "View as" menu).
+  const viewAsPeople = session?.actualIsAdmin
+    ? (
+        ((
+          await createAdminClient()
+            .from("profiles")
+            .select("id, full_name, email")
+            .order("full_name")
+        ).data ?? []) as { id: string; full_name: string | null; email: string }[]
+      ).map((p) => ({ id: p.id, name: p.full_name ?? p.email }))
+    : [];
 
   return (
     <html
@@ -76,12 +89,13 @@ export default async function RootLayout({
           disableTransitionOnChange
         >
           <div className="flex min-h-screen">
-            <Sidebar user={navUser} visibleSlugs={visibleSlugs} />
+            <Sidebar user={navUser} visibleSlugs={visibleSlugs} viewAsPeople={viewAsPeople} />
             <main data-app-main className="flex min-w-0 flex-1 flex-col">
-              {session && (session.viewAsRole || session.viewAsEmployee) && (
+              {session && (session.viewAsRole || session.viewAsEmployee || session.viewAsUser) && (
                 <ViewAsBanner
                   role={session.viewAsRole}
                   employee={session.viewAsEmployee}
+                  userName={session.viewAsUser?.name}
                 />
               )}
               {children}
