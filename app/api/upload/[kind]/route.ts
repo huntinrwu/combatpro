@@ -42,12 +42,20 @@ type Kind = {
   maxBytes: number;
   // Roles allowed to upload (staff always allowed).
   requireRoles: PlatformRole[];
+  // Open to every signed-in, approved account (their own profile photo).
+  anyone?: boolean;
 };
 
 // Whitelist — keeps the dynamic route from being a generic anonymous upload
 // endpoint. Anything not listed here 404s. Adjust folder and role gates per
 // entity as new upload kinds are added.
 const KINDS: Record<string, Kind> = {
+  avatar: {
+    folder: "avatars",
+    maxBytes: 6 * 1024 * 1024,
+    requireRoles: [],
+    anyone: true,
+  },
   "sponsor-logo": {
     folder: "sponsors",
     maxBytes: 4 * 1024 * 1024,
@@ -110,6 +118,7 @@ export async function POST(
 
   const allowed =
     user.isStaff ||
+    (kind.anyone && user.approvedRoles.length > 0) ||
     kind.requireRoles.some((r) => user.approvedRoles.includes(r));
   if (!allowed) return new Response("Forbidden", { status: 403 });
 

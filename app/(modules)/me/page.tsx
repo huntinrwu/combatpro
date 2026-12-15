@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation";
-import { Gavel, Swords, UserCircle } from "lucide-react";
+import { Gavel, KeyRound, Swords, UserCircle } from "lucide-react";
 
 import { updateMyFighter, updateMyOfficial, updateMyPerson } from "./actions";
+import { PasswordForm } from "./_components/password-form";
 import { FormField } from "@/components/form-field";
 import { PersonNoBadge } from "@/components/person-no-badge";
 import { PersonBasicFields } from "@/components/forms/person-basic-fields";
+import { MediaField } from "@/components/forms/media-field";
 import { ToastedForm } from "@/components/forms/toasted-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -125,6 +127,7 @@ export default async function MyProfilePage() {
 
       <div className="grid gap-6">
         <PersonCard person={person} />
+        {!user.viewAsUser && <PasswordCard email={user.email} />}
         {fighter && <FighterCard fighter={fighter} gymList={gymList} />}
         {official && <OfficialCard official={official} />}
         {!fighter && !official && (
@@ -143,6 +146,23 @@ export default async function MyProfilePage() {
         )}
       </div>
     </>
+  );
+}
+
+function PasswordCard({ email }: { email: string }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <KeyRound className="h-4 w-4" />
+          Password
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <p className="mb-3 text-xs text-muted-foreground">You sign in with {email}.</p>
+        <PasswordForm />
+      </CardContent>
+    </Card>
   );
 }
 
@@ -331,12 +351,12 @@ function FighterCard({
               defaultValue={fighter.nationality ?? ""}
             />
           </FormField>
-          <FormField label="Photo URL" htmlFor="f_photo" className="sm:col-span-2">
-            <Input
+          <FormField label="Fighter photo" htmlFor="f_photo" className="sm:col-span-2">
+            <MediaField
               id="f_photo"
               name="photo_url"
-              type="url"
-              defaultValue={fighter.photo_url ?? ""}
+              kind="fighter-photo"
+              defaultValue={fighter.photo_url}
             />
           </FormField>
           <div className="sm:col-span-2 flex justify-end">
@@ -431,12 +451,12 @@ function OfficialCard({ official }: { official: MyOfficial }) {
               defaultValue={official.certifications.join(", ")}
             />
           </FormField>
-          <FormField label="Photo URL" htmlFor="o_photo" className="sm:col-span-2">
-            <Input
+          <FormField label="Official photo" htmlFor="o_photo" className="sm:col-span-2">
+            <MediaField
               id="o_photo"
               name="photo_url"
-              type="url"
-              defaultValue={official.photo_url ?? ""}
+              kind="official-photo"
+              defaultValue={official.photo_url}
             />
           </FormField>
           <div className="sm:col-span-2 flex justify-end">

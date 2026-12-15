@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 type SidebarUser = {
   email: string;
   fullName: string | null;
+  avatarUrl: string | null;
   isStaff: boolean;
   actualIsStaff: boolean;
   isAdmin: boolean;
@@ -439,9 +440,18 @@ function UserMenu({ user, collapsed }: { user: SidebarUser; collapsed: boolean }
         )}
         title={user.email}
       >
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">
-          {initials}
-        </span>
+        {user.avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={user.avatarUrl}
+            alt=""
+            className="h-6 w-6 shrink-0 rounded-full object-cover"
+          />
+        ) : (
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/15 text-[10px] font-semibold text-primary">
+            {initials}
+          </span>
+        )}
         {!collapsed && (
           <span className="min-w-0 flex-1 truncate text-left">
             {user.fullName ?? user.email}

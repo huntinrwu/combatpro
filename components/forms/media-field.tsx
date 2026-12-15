@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 type MediaKind =
+  | "avatar"
   | "sponsor-logo"
   | "fighter-photo"
   | "official-photo"

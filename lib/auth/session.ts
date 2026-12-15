@@ -16,6 +16,7 @@ export type SessionUser = {
   id: string;
   email: string;
   fullName: string | null;
+  avatarUrl: string | null;
   isStaff: boolean;
   actualIsStaff: boolean;
   isAdmin: boolean;
@@ -48,12 +49,13 @@ async function loadAccount(userId: string) {
   const [{ data: profile }, { data: grants }] = await Promise.all([
     admin
       .from("profiles")
-      .select("id, email, full_name, is_staff, is_admin, person_id, persons(person_no)")
+      .select("id, email, full_name, avatar_url, is_staff, is_admin, person_id, persons(person_no)")
       .eq("id", userId)
       .maybeSingle<{
         id: string;
         email: string;
         full_name: string | null;
+        avatar_url: string | null;
         is_staff: boolean;
         is_admin: boolean;
         person_id: string | null;
@@ -112,6 +114,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
         id: t.id,
         email: t.email,
         fullName: t.full_name,
+        avatarUrl: t.avatar_url,
         isStaff: t.is_staff || t.is_admin,
         actualIsStaff: profile.is_staff,
         isAdmin: t.is_admin,
@@ -132,6 +135,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     id: profile.id,
     email: profile.email,
     fullName: profile.full_name,
+    avatarUrl: profile.avatar_url,
     isStaff: viewAsRole ? false : rawElevated,
     actualIsStaff: profile.is_staff,
     isAdmin: viewAsRole || viewAsEmployee ? false : profile.is_admin,

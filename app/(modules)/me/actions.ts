@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 
+import { createClient as createPlainClient } from "@supabase/supabase-js";
+
 import { createAdminClient } from "@/lib/supabase/server";
 import { dbErr } from "@/lib/db/client";
 import { requireUser } from "@/lib/auth/session";
@@ -142,4 +144,44 @@ export async function updateMyOfficial(fd: FormData) {
 
   revalidatePath("/me");
   revalidatePath(`/officials/${official.id}`);
+}
+
+export type PasswordResult = { ok: true } | { ok: false; error: string } | null;
+
+export async function changeMyPassword(
+  _prev: PasswordResult,
+  fd: FormData,
+): Promise<PasswordResult> {
+  const user = await requireUser();
+  // The password belongs to the account that is actually signed in.
+  if (user.viewAsUser) {
+    return { ok: false, error: "You can't change a password while viewing as someone." };
+  }
+
+  const current = fd.get("current_password")?.toString() ?? "";
+  const next = fd.get("new_password")?.toString() ?? "";
+  const confirm = fd.get("confirm_password")?.toString() ?? "";
+  if (next.length < 8) return { ok: false, error: "Use at least 8 characters." };
+  if (next !== confirm) return { ok: false, error: "The two new passwords don't match." };
+
+  // Check the current password with a throwaway client, so the session in
+  // this browser is left alone.
+  const probe = createPlainClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+  const { error: wrong } = await probe.auth.signInWithPassword({
+    email: user.email,
+    password: current,
+  });
+  if (wrong) return { ok: false, error: "Your current password is not right." };
+
+  const { error } = await createAdminClient().auth.admin.updateUserById(user.id, {
+    password: next,
+  });
+  if (error) {
+    return { ok: false, error: "Could not change the password. Try a different one." };
+  }
+  return { ok: true };
 }
