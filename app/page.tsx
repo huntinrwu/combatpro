@@ -60,6 +60,7 @@ const GYM_COLS = "id, name, city, state";
 export default async function Home() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  if (user.mustSetPassword) redirect("/welcome");
   if (!user.isStaff && user.approvedRoles.length === 0) redirect("/pending");
 
   const supabase = db();

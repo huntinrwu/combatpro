@@ -72,6 +72,8 @@ export async function addUser(_prev: AddUserResult, fd: FormData): Promise<AddUs
     password,
     email_confirm: true,
     user_metadata: { full_name: fullName },
+    // They pick their own password the first time they sign in.
+    app_metadata: { must_set_password: true },
   });
   if (error || !data.user) {
     console.error("[admin:add-user]", error?.message);
@@ -141,7 +143,10 @@ export async function updateUserAccess(fd: FormData) {
   }
 
   if (password) {
-    const { error } = await admin.auth.admin.updateUserById(userId, { password });
+    const { error } = await admin.auth.admin.updateUserById(userId, {
+      password,
+      app_metadata: { must_set_password: true },
+    });
     if (error) throw new Error("Access saved, but the password could not be changed.");
   }
 

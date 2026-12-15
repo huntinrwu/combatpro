@@ -141,7 +141,7 @@ export default async function AdminUsersPage({
                               htmlFor={`${u.id}_pw`}
                               className="mb-1.5 block text-xs font-medium text-muted-foreground"
                             >
-                              New password (leave blank to keep)
+                              New starting password (leave blank to keep)
                             </label>
                             <Input
                               id={`${u.id}_pw`}

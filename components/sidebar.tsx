@@ -35,7 +35,10 @@ type SidebarUser = {
   actualIsAdmin: boolean;
   viewAsRole: PlatformRole | null;
   viewAsEmployee: boolean;
+  viewAsUser: { id: string; name: string } | null;
 };
+
+type ViewAsPerson = { id: string; name: string };
 
 const COLLAPSED_KEY = "cp:sidebar:collapsed";
 
@@ -47,9 +50,11 @@ function isActive(pathname: string, slug: string): boolean {
 export function Sidebar({
   user,
   visibleSlugs,
+  viewAsPeople = [],
 }: {
   user: SidebarUser | null;
   visibleSlugs: string[];
+  viewAsPeople?: ViewAsPerson[];
 }) {
   const pathname = usePathname() ?? "/";
   // `collapsed` is a desktop-only concern (icon-only rail). On mobile the
@@ -256,6 +261,8 @@ export function Sidebar({
                   currentRole={user.viewAsRole}
                   currentEmployee={user.viewAsEmployee}
                   showEmployee={user.actualIsAdmin}
+                  currentUser={user.viewAsUser}
+                  people={viewAsPeople}
                 />
               </li>
             </ul>
@@ -301,18 +308,24 @@ function ViewAsPicker({
   currentRole,
   currentEmployee,
   showEmployee,
+  currentUser,
+  people,
 }: {
   collapsed: boolean;
   currentRole: PlatformRole | null;
   currentEmployee: boolean;
   showEmployee: boolean;
+  currentUser: ViewAsPerson | null;
+  people: ViewAsPerson[];
 }) {
-  const label = currentRole
+  const label = currentUser
+    ? `Viewing as ${currentUser.name}`
+    : currentRole
     ? `Viewing as ${ROLE_LABELS[currentRole]}`
     : currentEmployee
       ? "Viewing as Employee"
       : "View as…";
-  const active = currentRole !== null || currentEmployee;
+  const active = currentRole !== null || currentEmployee || currentUser !== null;
   const defaultLabel = showEmployee ? "Admin (default)" : "Staff (default)";
   return (
     <DropdownMenu>
@@ -329,7 +342,11 @@ function ViewAsPicker({
         <Eye className="h-4 w-4 shrink-0" />
         {!collapsed && <span className="truncate text-left">{label}</span>}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="right" className="min-w-[200px] p-1">
+      <DropdownMenuContent
+        align="start"
+        side="right"
+        className="max-h-[80vh] min-w-[200px] overflow-y-auto p-1"
+      >
         <form action={setViewAsRole}>
           <input type="hidden" name="role" value="" />
           <button
@@ -377,6 +394,29 @@ function ViewAsPicker({
             </button>
           </form>
         ))}
+        {people.length > 0 && (
+          <>
+            <div className="my-1 border-t border-border/60" />
+            <p className="px-2 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+              A person
+            </p>
+            {people.map((p) => (
+              <form key={p.id} action={setViewAsRole}>
+                <input type="hidden" name="role" value={`user:${p.id}`} />
+                <button
+                  type="submit"
+                  className={cn(
+                    "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted/60",
+                    currentUser?.id === p.id ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  <span className="truncate">{p.name}</span>
+                  {currentUser?.id === p.id && <span className="text-xs">✓</span>}
+                </button>
+              </form>
+            ))}
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
