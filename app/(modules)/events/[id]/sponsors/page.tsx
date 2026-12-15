@@ -13,6 +13,7 @@ import { SponsorableItemDialog } from "../_components/sponsorable-item-dialog";
 import { loadEventDetail, loadEventSponsorExtras } from "../_lib/event-detail";
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
+import { canSeeEventMoney } from "@/lib/auth/roles";
 import { fmtDateShort } from "@/lib/format-utils";
 import { pickSort, type SortOption } from "@/lib/sort";
 import { Badge } from "@/components/ui/badge";
@@ -84,7 +85,7 @@ export default async function EventSponsorsPage({
     loadEventSponsorExtras(id),
     getSessionUser(),
   ]);
-  if (!detail) notFound();
+  if (!detail || !session || !canSeeEventMoney(detail.event, session)) notFound();
 
   const { event, sponsorSlots: slotList } = detail;
   const { sponsorTargets: targetList, sponsorRegistry: sponsorList } = extras;

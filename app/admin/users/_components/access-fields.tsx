@@ -8,11 +8,14 @@ export function AccessFields({
   roles,
   level,
   pending = [],
+  showLevel = true,
 }: {
   idPrefix: string;
   roles: PlatformRole[];
   level: "none" | "staff" | "admin";
   pending?: PlatformRole[];
+  // Only admins set who is on the CombatPro team.
+  showLevel?: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
@@ -36,6 +39,7 @@ export function AccessFields({
           ))}
         </div>
       </fieldset>
+      {showLevel && (
       <div>
         <label
           htmlFor={`${idPrefix}_level`}
@@ -49,6 +53,7 @@ export function AccessFields({
           <option value="admin">Admin: staff, plus manages users</option>
         </NativeSelect>
       </div>
+      )}
     </div>
   );
 }

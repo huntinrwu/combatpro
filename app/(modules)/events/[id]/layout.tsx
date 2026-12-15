@@ -23,7 +23,7 @@ import { EventTabs, type EventTab } from "./_components/event-tabs";
 import { loadEventDetail } from "./_lib/event-detail";
 import { fmtDateLong as formatDate } from "@/lib/format-utils";
 import { getSessionUser } from "@/lib/auth/session";
-import { canEditEvent } from "@/lib/auth/roles";
+import { canEditEvent, canSeeEventMoney } from "@/lib/auth/roles";
 import { EVENT_STATUS_VARIANT as STATUS_VARIANT } from "@/lib/ui-config";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,6 +79,7 @@ export default async function EventLayout({
     : null;
   const { event, bouts, purses, ledger, sponsorSlots } = detail;
   const canEdit = session ? canEditEvent(event, session) : false;
+  const showMoney = session ? canSeeEventMoney(event, session) : false;
 
   // Same people as the weigh-in sheet: the roster, minus withdrawn fighters
   // who are no longer on a bout.
@@ -122,8 +123,12 @@ export default async function EventLayout({
     { slug: "fighters", label: "Fighters", icon: <Users className={iconClass} />, href: `${basePath}/fighters` },
     { slug: "matchmaking", label: "Matchmaking", icon: <Swords className={iconClass} />, href: `${basePath}/matchmaking` },
     { slug: "officials", label: "Officials", icon: <Gavel className={iconClass} />, href: `${basePath}/officials` },
-    { slug: "financials", label: "Financials", icon: <DollarSign className={iconClass} />, href: `${basePath}/financials` },
-    { slug: "sponsors", label: "Sponsors", icon: <Handshake className={iconClass} />, href: `${basePath}/sponsors` },
+    ...(showMoney
+      ? [
+          { slug: "financials", label: "Financials", icon: <DollarSign className={iconClass} />, href: `${basePath}/financials` },
+          { slug: "sponsors", label: "Sponsors", icon: <Handshake className={iconClass} />, href: `${basePath}/sponsors` },
+        ]
+      : []),
     { slug: "weigh-ins", label: "Weigh-ins", icon: <Scale className={iconClass} />, href: `${basePath}/weigh-ins` },
     { slug: "files", label: "Files", icon: <Paperclip className={iconClass} />, href: `${basePath}/files` },
     { slug: "regulatory", label: "Regulatory", icon: <BookOpen className={iconClass} />, href: `${basePath}/regulatory` },
@@ -241,6 +246,7 @@ export default async function EventLayout({
         purseNet={payoutNet}
         sponsorsContracted={sponsorTotals.contracted}
         pnlNet={pnl.net}
+        showMoney={showMoney}
       />
 
       <div className="mt-4 print:hidden">
@@ -259,6 +265,7 @@ function MetricsStrip({
   purseNet,
   sponsorsContracted,
   pnlNet,
+  showMoney,
 }: {
   bouts: number;
   weighed: number;
@@ -266,6 +273,7 @@ function MetricsStrip({
   purseNet: number;
   sponsorsContracted: number;
   pnlNet: number;
+  showMoney: boolean;
 }) {
   const pnlTone =
     pnlNet > 0
@@ -290,13 +298,17 @@ function MetricsStrip({
           )
         }
       />
-      <Stat label="Net purse" value={fmtMoney(purseNet)} />
-      <Stat label="Sponsors" value={fmtMoney(sponsorsContracted)} />
-      <Stat
-        label="Event P&L"
-        value={`${pnlNet < 0 ? "−" : ""}${fmtMoney(Math.abs(pnlNet))}`}
-        tone={pnlTone}
-      />
+      {showMoney && (
+        <>
+          <Stat label="Net purse" value={fmtMoney(purseNet)} />
+          <Stat label="Sponsors" value={fmtMoney(sponsorsContracted)} />
+          <Stat
+            label="Event P&L"
+            value={`${pnlNet < 0 ? "−" : ""}${fmtMoney(Math.abs(pnlNet))}`}
+            tone={pnlTone}
+          />
+        </>
+      )}
     </div>
   );
 }

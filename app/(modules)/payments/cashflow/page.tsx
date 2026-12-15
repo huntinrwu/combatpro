@@ -20,7 +20,7 @@ import {
 } from "@/lib/db/types";
 import { pickSort, type SortOption } from "@/lib/sort";
 import { requireModuleAccess } from "@/lib/auth/session";
-import { eventOwnerScope } from "@/lib/auth/event-scope";
+import { moneyEventIds } from "@/lib/auth/event-scope";
 
 const RANGE_DAYS: Record<string, number> = {
   "30d": 30,
@@ -88,7 +88,7 @@ export default async function CashFlowPage({
   searchParams: Promise<Search>;
 }) {
   const viewer = await requireModuleAccess("payments");
-  const ownerScope = eventOwnerScope(viewer);
+  const moneyEvents = await moneyEventIds(viewer);
   const sp = await searchParams;
   const rawRange = sp.range;
   const range = rawRange && RANGE_DAYS[rawRange] ? rawRange : "90d";
@@ -108,7 +108,7 @@ export default async function CashFlowPage({
     );
   // Promoters only see ledger lines from their own events. (Every ledger
   // line has an event, so the inner join drops nothing for anyone else.)
-  const query1 = ownerScope ? query0.eq("event.created_by", ownerScope) : query0;
+  const query1 = moneyEvents ? query0.in("event_id", moneyEvents) : query0;
   // `lt(today)` mirrors the previous JS string comparison against the
   // timestamptz value, which excluded entries dated today.
   const query =

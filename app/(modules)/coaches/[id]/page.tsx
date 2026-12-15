@@ -4,6 +4,7 @@ import { Pencil } from "lucide-react";
 
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
+import { visibleIds } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,7 +43,7 @@ export default async function CoachProfilePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ sort?: string }>;
 }) {
-  await requireModuleAccess("coaches");
+  const viewer = await requireModuleAccess("coaches");
   const { id } = await params;
   const sp = await searchParams;
 
@@ -58,6 +59,8 @@ export default async function CoachProfilePage({
   ]);
   if (!data) notFound();
   const coach = data as unknown as CoachProfile;
+  const visibleGyms = await visibleIds(viewer, "gym");
+  if (visibleGyms && !(coach.gym_id && visibleGyms.includes(coach.gym_id))) notFound();
   const fighter = coach.person?.fighters[0] ?? null;
 
   // Everyone else at the same gym, so the profile leads somewhere.

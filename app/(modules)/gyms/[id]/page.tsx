@@ -5,7 +5,7 @@ import { CalendarClock, ClipboardList, Pencil, UserCog, Users } from "lucide-rea
 import { db } from "@/lib/db/client";
 import { fmtDateShortWithDay as fmtEventDate } from "@/lib/format-utils";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
-import { visibleEventIds } from "@/lib/auth/event-scope";
+import { canView, visibleEventIds } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
 import { DetailRow } from "@/components/detail-row";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,7 @@ export default async function GymDetailPage({
   const viewer = await requireModuleAccess("gyms");
   const visible = await visibleEventIds(viewer);
   const { id } = await params;
+  if (!(await canView(viewer, "gym", id))) notFound();
   const sp = await searchParams;
   const supabase = db();
 

@@ -5,6 +5,7 @@ import { removeCoach } from "./actions";
 import { AddCoachForm } from "./_components/add-coach-form";
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
+import { visibleIds } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,17 +29,25 @@ export default async function CoachesPage({
 }: {
   searchParams: Promise<Search>;
 }) {
-  await requireModuleAccess("coaches");
+  const viewer = await requireModuleAccess("coaches");
+  // Everyone but staff only sees the coaches of gyms they are tied to.
+  const visibleGyms = await visibleIds(viewer, "gym");
   const { q = "", role = "", sort: rawSort } = await searchParams;
   const supabase = db();
 
   const [session, coachRes, { data: gyms }] = await Promise.all([
     getSessionUser(),
-    supabase
-      .from("coaches")
-      .select("*, gym:gyms(id, name, logo_url), person:persons(fighters(id))")
-      .order("full_name"),
-    supabase.from("gyms").select("id, name").order("name"),
+    (() => {
+      const query = supabase
+        .from("coaches")
+        .select("*, gym:gyms(id, name, logo_url), person:persons(fighters(id))")
+        .order("full_name");
+      return visibleGyms ? query.in("gym_id", visibleGyms) : query;
+    })(),
+    (() => {
+      const query = supabase.from("gyms").select("id, name").order("name");
+      return visibleGyms ? query.in("id", visibleGyms) : query;
+    })(),
   ]);
   const isStaff = session?.isStaff === true;
   const gymList = (gyms ?? []) as Pick<Gym, "id" | "name">[];

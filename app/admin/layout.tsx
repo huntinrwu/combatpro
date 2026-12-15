@@ -7,9 +7,9 @@ import { requireStaff } from "@/lib/auth/session";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const user = await requireStaff();
   const links = [
+    { href: "/admin/users", Icon: UserCog, label: "Users" },
     ...(user.isAdmin
       ? [
-          { href: "/admin/users", Icon: UserCog, label: "Users" },
           { href: "/admin/access-requests", Icon: UsersRound, label: "Access requests" },
           { href: "/admin/gyms", Icon: Dumbbell, label: "Gym submissions" },
         ]
@@ -25,7 +25,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <p className="mt-1 text-sm text-muted-foreground">
           {user.isAdmin
             ? "Add users and set their roles, review requests and submitted gyms, and edit people."
-            : "Edit people and their linked fighter / official records."}
+            : "Add users, set their roles and what they are assigned to, and edit people."}
         </p>
       </header>
       <nav className="mb-6 flex items-center gap-1 border-b border-border/60 pb-2 text-sm">

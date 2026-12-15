@@ -66,6 +66,17 @@ export function canCreateEvents(
   return userRoles.some((r) => ROLES_CAN_CREATE_EVENTS.includes(r));
 }
 
+// An event's money (financials, sponsors, purses) is for the people who run
+// or regulate it: staff, the promoter who owns it, commission and sanctioning
+// body. Fighters, coaches, gym owners and officials on the event don't see it.
+export function canSeeEventMoney(
+  event: { created_by: string | null },
+  user: { id: string; approvedRoles: PlatformRole[]; isStaff: boolean },
+): boolean {
+  if (user.isStaff || event.created_by === user.id) return true;
+  return user.approvedRoles.some((r) => r === "commission" || r === "sanctioning_body");
+}
+
 // Promoters can only edit events they created themselves. Staff/admin bypass.
 export function canEditEvent(
   event: { created_by: string | null },

@@ -4,6 +4,7 @@ import { ArrowUpRight, CheckCircle2, Clock, Plus } from "lucide-react";
 
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
+import { visibleIds } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,7 +32,12 @@ export default async function RegistryPage({
 }: {
   searchParams: Promise<Search>;
 }) {
-  await requireModuleAccess("registry");
+  const viewer = await requireModuleAccess("registry");
+  // Everyone but staff only sees the commissions and bodies they are tied to.
+  const [visibleCommissions, visibleBodies] = await Promise.all([
+    visibleIds(viewer, "commission"),
+    visibleIds(viewer, "sanctioning_body"),
+  ]);
   const { submitted, view: rawView, sort: rawSort, sort2: rawSort2 } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
@@ -41,16 +47,22 @@ export default async function RegistryPage({
   // Ruleset counts come back as an embedded aggregate: rulesets: [{ count }].
   const [session, { data: commissions }, { data: bodies }] = await Promise.all([
     getSessionUser(),
-    supabase
-      .from("commissions")
-      .select("id, name, abbreviation, jurisdiction, state, rulesets(count)")
-      .order("state", { ascending: true }),
-    supabase
-      .from("sanctioning_bodies")
-      .select("id, name, abbreviation, scope, sports, headquarters, status, rulesets(count)")
-      .in("status", ["approved", "pending"])
-      .order("status")
-      .order("abbreviation"),
+    (() => {
+      const query = supabase
+        .from("commissions")
+        .select("id, name, abbreviation, jurisdiction, state, rulesets(count)")
+        .order("state", { ascending: true });
+      return visibleCommissions ? query.in("id", visibleCommissions) : query;
+    })(),
+    (() => {
+      const query = supabase
+        .from("sanctioning_bodies")
+        .select("id, name, abbreviation, scope, sports, headquarters, status, rulesets(count)")
+        .in("status", ["approved", "pending"])
+        .order("status")
+        .order("abbreviation");
+      return visibleBodies ? query.in("id", visibleBodies) : query;
+    })(),
   ]);
 
   // The first is the default: by state, as the query returns them.

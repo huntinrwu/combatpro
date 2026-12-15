@@ -1,6 +1,6 @@
-import { UserPlus } from "lucide-react";
+import { UserPlus, X } from "lucide-react";
 
-import { updateUserAccess } from "./actions";
+import { addAssignment, removeAssignment, updateUserAccess } from "./actions";
 import { AccessFields } from "./_components/access-fields";
 import { AddUserForm } from "./_components/add-user-form";
 import { ToastedForm } from "@/components/forms/toasted-form";
@@ -10,7 +10,14 @@ import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/componen
 import { Input } from "@/components/ui/input";
 import { SortControl } from "@/components/sort-control";
 import { createAdminClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/auth/session";
+import { NativeSelect } from "@/components/ui/native-select";
+import {
+  ASSIGNMENT_KINDS,
+  ASSIGNMENT_LABELS,
+  ASSIGNMENT_TABLES,
+  type AssignmentKind,
+} from "@/lib/auth/assignments";
 import { ROLE_LABELS, type PlatformRole } from "@/lib/auth/roles";
 import { pickSort, type SortOption } from "@/lib/sort";
 
@@ -24,6 +31,17 @@ type UserRow = {
   grants: { role: PlatformRole; status: string }[];
 };
 
+type Option = { id: string; name: string };
+
+// Which kinds of thing each role gets assigned to.
+const KINDS_FOR_ROLE: Partial<Record<PlatformRole, AssignmentKind>> = {
+  promoter: "promotion",
+  coach: "gym",
+  gym_owner: "gym",
+  commission: "commission",
+  sanctioning_body: "sanctioning_body",
+};
+
 const levelOf = (u: UserRow) => (u.is_admin ? "admin" : u.is_staff ? "staff" : "none");
 
 export default async function AdminUsersPage({
@@ -31,17 +49,45 @@ export default async function AdminUsersPage({
 }: {
   searchParams: Promise<{ q?: string; sort?: string }>;
 }) {
-  const me = await requireAdmin();
+  const me = await requireStaff();
   const sp = await searchParams;
   const q = (sp.q ?? "").trim().toLowerCase();
 
   // user_id hint: reviewed_by is also a foreign key to profiles.
-  const { data } = await createAdminClient()
-    .from("profiles")
-    .select(
-      "id, email, full_name, is_staff, is_admin, created_at, grants:user_role_grants!user_id(role, status)",
-    )
-    .order("full_name", { ascending: true });
+  const admin = createAdminClient();
+  const [{ data }, assignmentRes, ...optionRes] = await Promise.all([
+    admin
+      .from("profiles")
+      .select(
+        "id, email, full_name, is_staff, is_admin, created_at, grants:user_role_grants!user_id(role, status)",
+      )
+      .order("full_name", { ascending: true }),
+    admin.from("user_assignments").select("user_id, kind, target_id"),
+    ...ASSIGNMENT_KINDS.map((k) =>
+      admin.from(ASSIGNMENT_TABLES[k].table).select("id, name").order("name"),
+    ),
+  ]);
+
+  // The table arrives with migration 0059; until then assignments are hidden.
+  const assignmentsReady = !assignmentRes.error;
+  const options = Object.fromEntries(
+    ASSIGNMENT_KINDS.map((k, i) => [k, (optionRes[i].data ?? []) as Option[]]),
+  ) as Record<AssignmentKind, Option[]>;
+  const assigned = new Map<string, Record<AssignmentKind, string[]>>();
+  for (const a of (assignmentRes.data ?? []) as {
+    user_id: string;
+    kind: AssignmentKind;
+    target_id: string;
+  }[]) {
+    const mine =
+      assigned.get(a.user_id) ??
+      ({ promotion: [], gym: [], commission: [], sanctioning_body: [] } as Record<
+        AssignmentKind,
+        string[]
+      >);
+    mine[a.kind]?.push(a.target_id);
+    assigned.set(a.user_id, mine);
+  }
 
   const approved = (u: UserRow) =>
     u.grants.filter((g) => g.status === "approved").map((g) => g.role);
@@ -70,7 +116,7 @@ export default async function AdminUsersPage({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <AddUserForm />
+          <AddUserForm isAdmin={me.isAdmin} />
         </CardContent>
       </Card>
 
@@ -99,6 +145,18 @@ export default async function AdminUsersPage({
                 const roles = approved(u);
                 const pending = u.grants.filter((g) => g.status === "pending").map((g) => g.role);
                 const level = levelOf(u);
+                const mine = assigned.get(u.id);
+                // Team members see everything, so they have nothing to assign.
+                const kinds =
+                  assignmentsReady && level === "none"
+                    ? ASSIGNMENT_KINDS.filter(
+                        (k) =>
+                          (mine?.[k].length ?? 0) > 0 ||
+                          roles.some((r) => KINDS_FOR_ROLE[r] === k),
+                      )
+                    : [];
+                // Staff who aren't admins can't change team members.
+                const locked = !me.isAdmin && level !== "none";
                 return (
                   <li key={u.id}>
                     <details className="group">
@@ -128,14 +186,26 @@ export default async function AdminUsersPage({
                         )}
                         <span className="text-xs text-muted-foreground group-open:hidden">Edit</span>
                       </summary>
+                      {locked ? (
+                        <p className="pb-4 text-xs text-muted-foreground">
+                          Only an admin can change a team member.
+                        </p>
+                      ) : (
                       <ToastedForm
                         action={updateUserAccess}
                         successMessage="Access saved"
                         className="space-y-3 pb-4"
                       >
                         <input type="hidden" name="user_id" value={u.id} />
-                        <AccessFields idPrefix={u.id} roles={roles} level={level} pending={pending} />
+                        <AccessFields
+                          idPrefix={u.id}
+                          roles={roles}
+                          level={level}
+                          pending={pending}
+                          showLevel={me.isAdmin}
+                        />
                         <div className="flex flex-wrap items-end gap-3">
+                          {me.isAdmin && (
                           <div className="w-64">
                             <label
                               htmlFor={`${u.id}_pw`}
@@ -151,11 +221,85 @@ export default async function AdminUsersPage({
                               autoComplete="off"
                             />
                           </div>
+                          )}
                           <Button type="submit" size="sm">
                             Save
                           </Button>
                         </div>
                       </ToastedForm>
+                      )}
+                      {kinds.length > 0 && (
+                        <div className="space-y-3 border-t border-border/60 pb-4 pt-3">
+                          <p className="text-xs text-muted-foreground">
+                            Assigned to. They only see these, plus what their events bring along.
+                          </p>
+                          {kinds.map((k) => {
+                            const have = mine?.[k] ?? [];
+                            const left = options[k].filter((o) => !have.includes(o.id));
+                            return (
+                              <div key={k} className="flex flex-wrap items-center gap-2 text-sm">
+                                <span className="w-36 text-xs font-medium text-muted-foreground">
+                                  {ASSIGNMENT_LABELS[k]}
+                                </span>
+                                {have.length === 0 && (
+                                  <span className="text-xs text-muted-foreground">None yet</span>
+                                )}
+                                {have.map((id) => (
+                                  <ToastedForm
+                                    key={id}
+                                    action={removeAssignment}
+                                    successMessage="Removed"
+                                  >
+                                    <input type="hidden" name="user_id" value={u.id} />
+                                    <input type="hidden" name="kind" value={k} />
+                                    <input type="hidden" name="target_id" value={id} />
+                                    <Badge variant="secondary" className="gap-1">
+                                      {options[k].find((o) => o.id === id)?.name ?? "Removed item"}
+                                      <button
+                                        type="submit"
+                                        aria-label="Remove"
+                                        className="rounded-sm text-muted-foreground hover:text-destructive"
+                                      >
+                                        <X className="h-3 w-3" />
+                                      </button>
+                                    </Badge>
+                                  </ToastedForm>
+                                ))}
+                                {left.length > 0 && (
+                                  <ToastedForm
+                                    action={addAssignment}
+                                    successMessage="Assigned"
+                                    resetOnSuccess
+                                    className="flex items-center gap-2"
+                                  >
+                                    <input type="hidden" name="user_id" value={u.id} />
+                                    <input type="hidden" name="kind" value={k} />
+                                    <NativeSelect
+                                      name="target_id"
+                                      required
+                                      defaultValue=""
+                                      aria-label={`Add ${ASSIGNMENT_LABELS[k]}`}
+                                      className="w-56"
+                                    >
+                                      <option value="" disabled>
+                                        Add…
+                                      </option>
+                                      {left.map((o) => (
+                                        <option key={o.id} value={o.id}>
+                                          {o.name}
+                                        </option>
+                                      ))}
+                                    </NativeSelect>
+                                    <Button type="submit" size="sm" variant="outline">
+                                      Assign
+                                    </Button>
+                                  </ToastedForm>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </details>
                   </li>
                 );

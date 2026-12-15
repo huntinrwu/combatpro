@@ -21,6 +21,7 @@ import {
 import { db } from "@/lib/db/client";
 import { fmtDateShortWithDay as fmtEventDate } from "@/lib/format-utils";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
+import { canView, visibleEventIds } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -78,8 +79,11 @@ export default async function SbDashboardPage({
     sort5?: string;
   }>;
 }) {
-  await requireModuleAccess("sb");
+  const viewer = await requireModuleAccess("sb");
   const { bodyId } = await params;
+  if (!(await canView(viewer, "sanctioning_body", bodyId))) notFound();
+  // Only the body's events this person may see (staff: all of them).
+  const visibleEvents = await visibleEventIds(viewer);
   const sp = await searchParams;
   const supabase = db();
 
@@ -98,11 +102,14 @@ export default async function SbDashboardPage({
       .select("id, abbreviation, name, scope, sports, headquarters, website, contact_email")
       .eq("id", bodyId)
       .maybeSingle<SbBody>(),
-    supabase
-      .from("events")
-      .select("id, name, status, event_date, city, state, promoter")
-      .eq("sanctioning_body_id", bodyId)
-      .order("event_date", { ascending: false }),
+    (() => {
+      const query = supabase
+        .from("events")
+        .select("id, name, status, event_date, city, state, promoter")
+        .eq("sanctioning_body_id", bodyId)
+        .order("event_date", { ascending: false });
+      return visibleEvents ? query.in("id", visibleEvents) : query;
+    })(),
     supabase
       .from("rulesets")
       .select("id, sport, name, is_default")

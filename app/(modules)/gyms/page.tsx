@@ -14,6 +14,7 @@ import { pickView } from "@/lib/view-mode";
 import type { Gym } from "@/lib/db/types";
 import { GymLogo } from "@/components/gym-logo";
 import { requireModuleAccess } from "@/lib/auth/session";
+import { visibleIds } from "@/lib/auth/event-scope";
 
 const VIEWS = ["list", "card", "grid", "compact", "kanban"] as const;
 
@@ -30,17 +31,20 @@ export default async function GymsListPage({
 }: {
   searchParams: Promise<Search>;
 }) {
-  await requireModuleAccess("gyms");
+  const viewer = await requireModuleAccess("gyms");
+  // Everyone but staff only sees the gyms they are tied to.
+  const visible = await visibleIds(viewer, "gym");
   const { q = "", state = "", view: rawView, sort: rawSort } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
   const supabase = db();
 
   // Roster size comes back as an embedded aggregate: fighters: [{ count }].
-  const { data: gyms, error } = await supabase
+  const gymsQuery = supabase
     .from("gyms")
     .select("id, name, city, state, notes, logo_url, fighters(count), coaches(full_name, role)")
     .order("name");
+  const { data: gyms, error } = await (visible ? gymsQuery.in("id", visible) : gymsQuery);
   const gymRows = (
     (gyms ?? []) as unknown as (Omit<GymRow, "head_coach"> & {
       fighters: { count: number }[];
