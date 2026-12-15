@@ -1,0 +1,169 @@
+import { UserPlus } from "lucide-react";
+
+import { updateUserAccess } from "./actions";
+import { AccessFields } from "./_components/access-fields";
+import { AddUserForm } from "./_components/add-user-form";
+import { ToastedForm } from "@/components/forms/toasted-form";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { SortControl } from "@/components/sort-control";
+import { createAdminClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/auth/session";
+import { ROLE_LABELS, type PlatformRole } from "@/lib/auth/roles";
+import { pickSort, type SortOption } from "@/lib/sort";
+
+type UserRow = {
+  id: string;
+  email: string;
+  full_name: string | null;
+  is_staff: boolean;
+  is_admin: boolean;
+  created_at: string;
+  grants: { role: PlatformRole; status: string }[];
+};
+
+const levelOf = (u: UserRow) => (u.is_admin ? "admin" : u.is_staff ? "staff" : "none");
+
+export default async function AdminUsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; sort?: string }>;
+}) {
+  const me = await requireAdmin();
+  const sp = await searchParams;
+  const q = (sp.q ?? "").trim().toLowerCase();
+
+  // user_id hint: reviewed_by is also a foreign key to profiles.
+  const { data } = await createAdminClient()
+    .from("profiles")
+    .select(
+      "id, email, full_name, is_staff, is_admin, created_at, grants:user_role_grants!user_id(role, status)",
+    )
+    .order("full_name", { ascending: true });
+
+  const approved = (u: UserRow) =>
+    u.grants.filter((g) => g.status === "approved").map((g) => g.role);
+
+  const sorts: SortOption<UserRow>[] = [
+    { key: "name", label: "Name", value: (u) => u.full_name ?? u.email },
+    { key: "email", label: "Email", value: (u) => u.email },
+    { key: "added", label: "Date added", value: (u) => u.created_at, desc: true },
+    { key: "roles", label: "Number of roles", value: (u) => approved(u).length, desc: true },
+    { key: "team", label: "Team first", value: (u) => (u.is_admin ? 2 : u.is_staff ? 1 : 0), desc: true },
+  ];
+  const sort = pickSort(sp.sort, sorts);
+  const rows = sort
+    .apply((data ?? []) as unknown as UserRow[])
+    .filter(
+      (u) => !q || u.email.toLowerCase().includes(q) || (u.full_name ?? "").toLowerCase().includes(q),
+    );
+
+  return (
+    <div className="space-y-6">
+      <Card collapsible={false}>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <UserPlus className="h-4 w-4" />
+            Add a user
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <AddUserForm />
+        </CardContent>
+      </Card>
+
+      <Card collapsible={false}>
+        <CardHeader>
+          <CardTitle className="text-base">
+            Users
+            <span className="ml-2 text-xs font-normal text-muted-foreground">
+              {rows.length} shown
+            </span>
+          </CardTitle>
+          <CardAction>
+            <SortControl {...sort.control} />
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          <form method="get" className="mb-3">
+            <Input type="search" name="q" placeholder="Search by name or email" defaultValue={sp.q ?? ""} />
+            {sort.param && <input type="hidden" name="sort" value={sort.param} />}
+          </form>
+          {rows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No users found.</p>
+          ) : (
+            <ul className="divide-y divide-border/60">
+              {rows.map((u) => {
+                const roles = approved(u);
+                const pending = u.grants.filter((g) => g.status === "pending").map((g) => g.role);
+                const level = levelOf(u);
+                return (
+                  <li key={u.id}>
+                    <details className="group">
+                      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 py-3 text-sm">
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium">
+                            {u.full_name ?? u.email}
+                            {u.id === me.id && (
+                              <span className="ml-2 text-xs font-normal text-muted-foreground">you</span>
+                            )}
+                          </div>
+                          <div className="text-xs text-muted-foreground">{u.email}</div>
+                        </div>
+                        {level !== "none" && (
+                          <Badge className="capitalize">{level}</Badge>
+                        )}
+                        {roles.map((r) => (
+                          <Badge key={r} variant="secondary">
+                            {ROLE_LABELS[r]}
+                          </Badge>
+                        ))}
+                        {pending.length > 0 && (
+                          <Badge variant="outline">{pending.length} requested</Badge>
+                        )}
+                        {level === "none" && roles.length === 0 && pending.length === 0 && (
+                          <span className="text-xs text-muted-foreground">No access</span>
+                        )}
+                        <span className="text-xs text-muted-foreground group-open:hidden">Edit</span>
+                      </summary>
+                      <ToastedForm
+                        action={updateUserAccess}
+                        successMessage="Access saved"
+                        className="space-y-3 pb-4"
+                      >
+                        <input type="hidden" name="user_id" value={u.id} />
+                        <AccessFields idPrefix={u.id} roles={roles} level={level} pending={pending} />
+                        <div className="flex flex-wrap items-end gap-3">
+                          <div className="w-64">
+                            <label
+                              htmlFor={`${u.id}_pw`}
+                              className="mb-1.5 block text-xs font-medium text-muted-foreground"
+                            >
+                              New password (leave blank to keep)
+                            </label>
+                            <Input
+                              id={`${u.id}_pw`}
+                              name="password"
+                              type="text"
+                              minLength={8}
+                              autoComplete="off"
+                            />
+                          </div>
+                          <Button type="submit" size="sm">
+                            Save
+                          </Button>
+                        </div>
+                      </ToastedForm>
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

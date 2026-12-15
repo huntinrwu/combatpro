@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { UsersRound, Dumbbell, IdCard } from "lucide-react";
+import { UsersRound, Dumbbell, IdCard, UserCog } from "lucide-react";
 
 import { PageNav } from "@/components/page-nav";
 import { requireStaff } from "@/lib/auth/session";
@@ -9,6 +9,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const links = [
     ...(user.isAdmin
       ? [
+          { href: "/admin/users", Icon: UserCog, label: "Users" },
           { href: "/admin/access-requests", Icon: UsersRound, label: "Access requests" },
           { href: "/admin/gyms", Icon: Dumbbell, label: "Gym submissions" },
         ]
@@ -23,7 +24,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <h1 className="font-heading text-2xl font-semibold tracking-tight">Admin</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {user.isAdmin
-            ? "Manage access requests, review submitted gyms, and edit people across roles."
+            ? "Add users and set their roles, review requests and submitted gyms, and edit people."
             : "Edit people and their linked fighter / official records."}
         </p>
       </header>

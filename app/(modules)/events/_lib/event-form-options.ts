@@ -8,6 +8,24 @@ export type EventFormOptions = {
   promotions: Pick<Promotion, "id" | "name" | "abbreviation">[];
 };
 
+// Accounts an event can be handed to: approved promoters. Staff pick one on
+// the event form; that person then sees and runs the event.
+export type PromoterAccount = { id: string; label: string };
+
+export async function loadPromoterAccounts(): Promise<PromoterAccount[]> {
+  const { data } = await db()
+    .from("user_role_grants")
+    // user_id hint: reviewed_by is also a foreign key to profiles.
+    .select("profile:profiles!user_id(id, full_name, email)")
+    .eq("role", "promoter")
+    .eq("status", "approved");
+  type Row = { profile: { id: string; full_name: string | null; email: string } | null };
+  return ((data ?? []) as unknown as Row[])
+    .flatMap((r) => (r.profile ? [r.profile] : []))
+    .map((p) => ({ id: p.id, label: p.full_name ? `${p.full_name} (${p.email})` : p.email }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
 export async function loadEventFormOptions(): Promise<EventFormOptions> {
   const supabase = db();
   const [{ data: commissions }, { data: bodies }, { data: promotions }] = await Promise.all([

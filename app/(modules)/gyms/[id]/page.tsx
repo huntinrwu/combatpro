@@ -5,7 +5,7 @@ import { CalendarClock, ClipboardList, Pencil, UserCog, Users } from "lucide-rea
 import { db } from "@/lib/db/client";
 import { fmtDateShortWithDay as fmtEventDate } from "@/lib/format-utils";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
-import { eventOwnerScope } from "@/lib/auth/event-scope";
+import { visibleEventIds } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
 import { DetailRow } from "@/components/detail-row";
 import { Button } from "@/components/ui/button";
@@ -37,7 +37,7 @@ export default async function GymDetailPage({
   searchParams: Promise<{ sort?: string; sort2?: string; sort3?: string }>;
 }) {
   const viewer = await requireModuleAccess("gyms");
-  const ownerScope = eventOwnerScope(viewer);
+  const visible = await visibleEventIds(viewer);
   const { id } = await params;
   const sp = await searchParams;
   const supabase = db();
@@ -109,7 +109,7 @@ export default async function GymDetailPage({
       )
       .gte("event.event_date", today);
     const { data: bouts } = await (
-      ownerScope ? boutsQuery.eq("event.created_by", ownerScope) : boutsQuery
+      visible ? boutsQuery.in("event_id", visible) : boutsQuery
     ).or(
         `red_corner_fighter_id.in.(${rosterIds.join(",")}),blue_corner_fighter_id.in.(${rosterIds.join(",")})`,
       );

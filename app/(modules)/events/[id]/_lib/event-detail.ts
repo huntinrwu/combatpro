@@ -99,9 +99,9 @@ export const loadEventDetail = cache(async (id: string): Promise<EventDetail | n
       supabase.from("event_sponsors").select("*").eq("event_id", id),
     ]);
   if (!eventRow) return null;
-  // Every event page loads through here, so this is where a promoter is
-  // kept to their own events: someone else's simply doesn't exist for them.
-  if (!viewer || !canViewEvent(eventRow, viewer)) return null;
+  // Every event page loads through here, so this is where people are kept
+  // to the events they are assigned to: any other simply doesn't exist for them.
+  if (!viewer || !(await canViewEvent(eventRow.id, viewer))) return null;
   const { commission, sanctioning_body: sanctioningBody, ...event } = eventRow;
 
   const boutList = (bouts ?? []) as Bout[];

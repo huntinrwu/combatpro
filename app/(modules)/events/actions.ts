@@ -74,7 +74,9 @@ function scoringColumnMissing(error: { code?: string; message?: string } | null)
 export async function createEvent(formData: FormData) {
   const user = await requireEventCreator();
   const fields = eventFieldsFrom(formData);
-  const payload = { ...fields, created_by: user.id };
+  // Staff can create an event on a promoter's behalf.
+  const owner = user.isStaff ? formData.get("created_by")?.toString() : "";
+  const payload = { ...fields, created_by: owner || user.id };
 
   let { data, error } = await db().from("events").insert(payload).select("id").single();
   if (scoringColumnMissing(error)) {
@@ -117,7 +119,15 @@ export async function updateEvent(formData: FormData) {
   if (!canEditEvent(existing, user)) throw new Error("Not authorized to edit this event.");
 
   const fields = eventFieldsFrom(formData);
-  const payload = { ...fields, slug: makeEventSlug(fields.name, fields.event_date, id) };
+  // Staff can hand the event to a promoter account ("" keeps it with them).
+  const owner = user.isStaff && formData.has("created_by")
+    ? { created_by: formData.get("created_by")?.toString() || user.id }
+    : {};
+  const payload = {
+    ...fields,
+    ...owner,
+    slug: makeEventSlug(fields.name, fields.event_date, id),
+  };
 
   let { error } = await db().from("events").update(payload).eq("id", id);
   const scoringSaved = !scoringColumnMissing(error);

@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { updateEvent } from "../../actions";
 import { EventForm } from "../../_components/event-form";
-import { loadEventFormOptions } from "../../_lib/event-form-options";
+import { loadEventFormOptions, loadPromoterAccounts } from "../../_lib/event-form-options";
 import { loadEventDetail } from "../_lib/event-detail";
 import { EventPostersCard } from "../_components/event-posters-card";
 import { requireModuleAccess, requireUser } from "@/lib/auth/session";
@@ -17,9 +17,10 @@ export default async function EditEventPage({
   const user = await requireUser();
   const { id } = await params;
 
-  const [detail, { commissions, bodies, promotions }] = await Promise.all([
+  const [detail, { commissions, bodies, promotions }, owners] = await Promise.all([
     loadEventDetail(id),
     loadEventFormOptions(),
+    user.isStaff ? loadPromoterAccounts() : undefined,
   ]);
   if (!detail) notFound();
   const { event } = detail;
@@ -42,6 +43,7 @@ export default async function EditEventPage({
         commissions={commissions}
         bodies={bodies}
         promotions={promotions}
+        owners={owners}
         hiddenFields={{ id }}
       />
 

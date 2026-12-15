@@ -16,7 +16,7 @@ import {
 import { db } from "@/lib/db/client";
 import { fmtDateShortWithDay as fmtEventDate } from "@/lib/format-utils";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
-import { eventOwnerScope } from "@/lib/auth/event-scope";
+import { visibleEventIds } from "@/lib/auth/event-scope";
 import { PromotionReviewButtons } from "../_components/promotion-review-buttons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ export default async function PromotionDetailPage({
   searchParams: Promise<{ sort?: string; sort2?: string; sort3?: string; sort4?: string }>;
 }) {
   const viewer = await requireModuleAccess("promotions");
-  const ownerScope = eventOwnerScope(viewer);
+  const visible = await visibleEventIds(viewer);
   const { id } = await params;
   const sp = await searchParams;
   const supabase = db();
@@ -65,7 +65,7 @@ export default async function PromotionDetailPage({
         .select("id, name, status, event_date, venue, city, state")
         .eq("promotion_id", id)
         .order("event_date", { ascending: false });
-      return ownerScope ? q.eq("created_by", ownerScope) : q;
+      return visible ? q.in("id", visible) : q;
     })(),
   ]);
   if (!promo) notFound();
