@@ -13,6 +13,7 @@ import { pickView } from "@/lib/view-mode";
 import { ZERO_COUNTS, countEventsBy, type EventCounts as Counts } from "@/app/_components/event-counts";
 import type { EventRow, SanctioningBody } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
+import { visibleIds } from "@/lib/auth/event-scope";
 
 const VIEWS = ["list", "card", "grid", "compact", "kanban"] as const;
 
@@ -24,18 +25,23 @@ export default async function SbIndexPage({
 }: {
   searchParams: Promise<Search>;
 }) {
-  await requireModuleAccess("sb");
+  const viewer = await requireModuleAccess("sb");
+  // Everyone but staff only sees the bodies they are tied to.
+  const visible = await visibleIds(viewer, "sanctioning_body");
   const { view: rawView, sort: rawSort } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
   const supabase = db();
 
   const [{ data: bodies }, { data: events }] = await Promise.all([
-    supabase
-      .from("sanctioning_bodies")
-      .select("id, abbreviation, name, scope, sports")
-      .eq("status", "approved")
-      .order("abbreviation"),
+    (() => {
+      const query = supabase
+        .from("sanctioning_bodies")
+        .select("id, abbreviation, name, scope, sports")
+        .eq("status", "approved")
+        .order("abbreviation");
+      return visible ? query.in("id", visible) : query;
+    })(),
     supabase
       .from("events")
       .select("sanctioning_body_id, event_date, status")

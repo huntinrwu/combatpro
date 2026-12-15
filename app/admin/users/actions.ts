@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { createAdminClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/auth/session";
+import { ASSIGNMENT_KINDS, type AssignmentKind } from "@/lib/auth/assignments";
 import { PLATFORM_ROLES, type PlatformRole } from "@/lib/auth/roles";
 
 export type AddUserResult = { ok: true; message: string } | { ok: false; error: string } | null;
@@ -49,12 +50,14 @@ async function approveRoles(userId: string, roles: PlatformRole[], reviewerId: s
 }
 
 export async function addUser(_prev: AddUserResult, fd: FormData): Promise<AddUserResult> {
-  const reviewer = await requireAdmin();
+  // Staff can add people and give them roles; only an admin can put someone
+  // on the CombatPro team.
+  const reviewer = await requireStaff();
   const email = fd.get("email")?.toString().trim().toLowerCase();
   const fullName = fd.get("full_name")?.toString().trim();
   const password = fd.get("password")?.toString() ?? "";
   const roles = readRoles(fd);
-  const level = readLevel(fd);
+  const level = reviewer.isAdmin ? readLevel(fd) : "none";
 
   if (!email || !fullName) return { ok: false, error: "Name and email are required." };
   if (password.length < 8) {
@@ -105,26 +108,39 @@ export async function addUser(_prev: AddUserResult, fd: FormData): Promise<AddUs
 }
 
 export async function updateUserAccess(fd: FormData) {
-  const reviewer = await requireAdmin();
+  const reviewer = await requireStaff();
   const userId = fd.get("user_id")?.toString();
   if (!userId) throw new Error("Missing user.");
   const roles = readRoles(fd);
-  const level = readLevel(fd);
-  const password = fd.get("password")?.toString() ?? "";
-
-  if (userId === reviewer.id && level !== "admin") {
-    throw new Error("You can't remove your own admin access.");
-  }
-  if (password && password.length < 8) {
-    throw new Error("The password must be at least 8 characters.");
-  }
-
   const admin = createAdminClient();
-  const { error: profileErr } = await admin
-    .from("profiles")
-    .update(flagsFor(level))
-    .eq("id", userId);
-  if (profileErr) throw new Error("Could not save access.");
+
+  // Team level and passwords are an admin's to change; staff set roles, and
+  // only for people who aren't on the team themselves.
+  const password = reviewer.isAdmin ? (fd.get("password")?.toString() ?? "") : "";
+  if (reviewer.isAdmin) {
+    const level = readLevel(fd);
+    if (userId === reviewer.id && level !== "admin") {
+      throw new Error("You can't remove your own admin access.");
+    }
+    if (password && password.length < 8) {
+      throw new Error("The password must be at least 8 characters.");
+    }
+    const { error: profileErr } = await admin
+      .from("profiles")
+      .update(flagsFor(level))
+      .eq("id", userId);
+    if (profileErr) throw new Error("Could not save access.");
+  } else {
+    const { data: target } = await admin
+      .from("profiles")
+      .select("is_staff, is_admin")
+      .eq("id", userId)
+      .maybeSingle<{ is_staff: boolean; is_admin: boolean }>();
+    if (!target) throw new Error("User not found.");
+    if (target.is_staff || target.is_admin) {
+      throw new Error("Only an admin can change a team member.");
+    }
+  }
 
   const grantErr = await approveRoles(userId, roles, reviewer.id);
   if (grantErr) throw new Error("Could not save roles.");
@@ -152,4 +168,39 @@ export async function updateUserAccess(fd: FormData) {
 
   revalidatePath("/admin/users");
   revalidatePath("/admin/access-requests");
+}
+
+function readAssignment(fd: FormData) {
+  const userId = fd.get("user_id")?.toString();
+  const kind = fd.get("kind")?.toString() as AssignmentKind | undefined;
+  const targetId = fd.get("target_id")?.toString();
+  if (!userId || !targetId || !kind || !ASSIGNMENT_KINDS.includes(kind)) {
+    throw new Error("Pick something to assign.");
+  }
+  return { user_id: userId, kind, target_id: targetId };
+}
+
+// What a person is assigned to decides what they can see: see
+// lib/auth/event-scope.ts.
+export async function addAssignment(fd: FormData) {
+  const reviewer = await requireStaff();
+  const row = readAssignment(fd);
+  const { error } = await createAdminClient()
+    .from("user_assignments")
+    .upsert({ ...row, created_by: reviewer.id }, { onConflict: "user_id,kind,target_id" });
+  if (error) throw new Error("Could not save the assignment.");
+  revalidatePath("/admin/users");
+}
+
+export async function removeAssignment(fd: FormData) {
+  await requireStaff();
+  const row = readAssignment(fd);
+  const { error } = await createAdminClient()
+    .from("user_assignments")
+    .delete()
+    .eq("user_id", row.user_id)
+    .eq("kind", row.kind)
+    .eq("target_id", row.target_id);
+  if (error) throw new Error("Could not remove the assignment.");
+  revalidatePath("/admin/users");
 }

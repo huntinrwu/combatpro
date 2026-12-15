@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
 
-export function AddUserForm() {
+export function AddUserForm({ isAdmin }: { isAdmin: boolean }) {
   const [state, formAction] = useActionState<AddUserResult, FormData>(addUser, null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -45,7 +45,7 @@ export function AddUserForm() {
         />
       </FormField>
       <div className="sm:col-span-3">
-        <AccessFields idPrefix="nu" roles={[]} level="none" />
+        <AccessFields idPrefix="nu" roles={[]} level="none" showLevel={isAdmin} />
       </div>
       {state && !state.ok && (
         <p className="sm:col-span-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">

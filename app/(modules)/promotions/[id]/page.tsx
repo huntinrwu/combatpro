@@ -16,7 +16,7 @@ import {
 import { db } from "@/lib/db/client";
 import { fmtDateShortWithDay as fmtEventDate } from "@/lib/format-utils";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
-import { visibleEventIds } from "@/lib/auth/event-scope";
+import { canView, visibleEventIds } from "@/lib/auth/event-scope";
 import { PromotionReviewButtons } from "../_components/promotion-review-buttons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,7 @@ export default async function PromotionDetailPage({
   const viewer = await requireModuleAccess("promotions");
   const visible = await visibleEventIds(viewer);
   const { id } = await params;
+  if (!(await canView(viewer, "promotion", id))) notFound();
   const sp = await searchParams;
   const supabase = db();
 

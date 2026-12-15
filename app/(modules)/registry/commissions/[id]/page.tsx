@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowUpRight, BookOpenText, Pencil, Plus, Star } from "lucid
 
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
+import { canView } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,8 +19,9 @@ export default async function CommissionDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ sort?: string }>;
 }) {
-  await requireModuleAccess("registry");
+  const viewer = await requireModuleAccess("registry");
   const { id } = await params;
+  if (!(await canView(viewer, "commission", id))) notFound();
   const sp = await searchParams;
   const supabase = db();
 

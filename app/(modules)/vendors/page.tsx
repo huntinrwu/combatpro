@@ -27,7 +27,7 @@ import {
   type Vendor,
 } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
-import { eventOwnerScope } from "@/lib/auth/event-scope";
+import { moneyEventIds } from "@/lib/auth/event-scope";
 
 export default async function VendorsPage({
   searchParams,
@@ -36,7 +36,7 @@ export default async function VendorsPage({
 }) {
   const { sort: rawSort } = await searchParams;
   const viewer = await requireModuleAccess("vendors");
-  const ownerScope = eventOwnerScope(viewer);
+  const moneyEvents = await moneyEventIds(viewer);
   const supabase = db();
   const [{ data: vendors }, { data: ledger }] = await Promise.all([
     supabase
@@ -50,7 +50,7 @@ export default async function VendorsPage({
         // The event is joined only so the line can be filtered by who owns it.
         .select("vendor_id, amount, event_id, received_at, payment_method, event:events!inner(created_by)")
         .not("vendor_id", "is", null);
-      return ownerScope ? q.eq("event.created_by", ownerScope) : q;
+      return moneyEvents ? q.in("event_id", moneyEvents) : q;
     })(),
   ]);
 

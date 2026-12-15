@@ -19,7 +19,7 @@ import {
 } from "@/lib/db/types";
 import { pickSort, type SortOption } from "@/lib/sort";
 import { requireModuleAccess } from "@/lib/auth/session";
-import { eventOwnerScope } from "@/lib/auth/event-scope";
+import { moneyEventIds } from "@/lib/auth/event-scope";
 
 // The lib helpers are typed against the full rows but only read these columns.
 type PurseRow = Pick<
@@ -41,7 +41,7 @@ export default async function PaymentsPage({
 }) {
   const viewer = await requireModuleAccess("payments");
   const sp = await searchParams;
-  const ownerScope = eventOwnerScope(viewer);
+  const moneyEvents = await moneyEventIds(viewer);
   const supabase = db();
   const [{ data: events }, { data: bouts }, { data: purses }, { data: ledger }] =
     await Promise.all([
@@ -52,7 +52,7 @@ export default async function PaymentsPage({
           .order("event_date", { ascending: false });
         // Promoters only see money for the events they created. Rows below are
         // keyed by event, so anything outside this list is never shown or summed.
-        return ownerScope ? q.eq("created_by", ownerScope) : q;
+        return moneyEvents ? q.in("id", moneyEvents) : q;
       })(),
       supabase.from("bouts").select("id, event_id"),
       // Only the columns purseBreakdown / computeEventPnL read.

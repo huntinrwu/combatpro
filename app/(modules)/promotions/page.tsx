@@ -3,6 +3,7 @@ import { ChevronRight, CircleAlert, Plus, Search, ShieldCheck, X } from "lucide-
 
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
+import { visibleIds } from "@/lib/auth/event-scope";
 import { PromotionReviewButtons } from "./_components/promotion-review-buttons";
 import { ZERO_COUNTS, countEventsBy, type EventCounts as Counts } from "@/app/_components/event-counts";
 import { Badge } from "@/components/ui/badge";
@@ -56,7 +57,9 @@ export default async function PromotionsListPage({
 }: {
   searchParams: Promise<Search>;
 }) {
-  await requireModuleAccess("promotions");
+  const viewer = await requireModuleAccess("promotions");
+  // Everyone but staff only sees the promotions they are tied to.
+  const visible = await visibleIds(viewer, "promotion");
   const {
     q = "",
     state = "",
@@ -73,11 +76,14 @@ export default async function PromotionsListPage({
   // Rejected promotions are never rendered, so don't fetch them.
   const [session, { data: rawPromos, error }, { data: rawEvents }] = await Promise.all([
     getSessionUser(),
-    supabase
-      .from("promotions")
-      .select(PROMOTION_COLS)
-      .in("status", ["approved", "pending"])
-      .order("name"),
+    (() => {
+      const query = supabase
+        .from("promotions")
+        .select(PROMOTION_COLS)
+        .in("status", ["approved", "pending"])
+        .order("name");
+      return visible ? query.in("id", visible) : query;
+    })(),
     supabase
       .from("events")
       .select("promotion_id, event_date, status")

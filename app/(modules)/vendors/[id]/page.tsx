@@ -37,7 +37,7 @@ import {
   type Vendor,
 } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
-import { eventOwnerScope } from "@/lib/auth/event-scope";
+import { moneyEventIds } from "@/lib/auth/event-scope";
 
 export default async function VendorDetailPage({
   params,
@@ -47,7 +47,7 @@ export default async function VendorDetailPage({
   searchParams: Promise<{ sort?: string }>;
 }) {
   const viewer = await requireModuleAccess("vendors");
-  const ownerScope = eventOwnerScope(viewer);
+  const moneyEvents = await moneyEventIds(viewer);
   const { id } = await params;
   const sp = await searchParams;
   const supabase = db();
@@ -68,7 +68,7 @@ export default async function VendorDetailPage({
         .order("received_at", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false });
       // Promoters only see spend from their own events.
-      return ownerScope ? q.eq("event.created_by", ownerScope) : q;
+      return moneyEvents ? q.in("event_id", moneyEvents) : q;
     })(),
   ]);
   if (!vendor) notFound();

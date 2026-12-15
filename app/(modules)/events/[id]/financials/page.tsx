@@ -20,6 +20,7 @@ import {
   type Vendor,
 } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
+import { canSeeEventMoney } from "@/lib/auth/roles";
 
 export default async function EventFinancialsTabPage({
   params,
@@ -28,14 +29,14 @@ export default async function EventFinancialsTabPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ sort?: string }>;
 }) {
-  await requireModuleAccess("events");
+  const viewer = await requireModuleAccess("events");
   const { id } = await params;
   const sp = await searchParams;
   const [detail, { data: vendors }] = await Promise.all([
     loadEventDetail(id),
     db().from("vendors").select("id, name").order("name"),
   ]);
-  if (!detail) notFound();
+  if (!detail || !canSeeEventMoney(detail.event, viewer)) notFound();
   const { bouts, purses: allPurseRows, ledger: entries } = detail;
 
   let payoutGross = 0;
