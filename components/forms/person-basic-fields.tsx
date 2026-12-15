@@ -1,5 +1,6 @@
 import { FormField } from "@/components/form-field";
 import { Input } from "@/components/ui/input";
+import { MediaField } from "@/components/forms/media-field";
 import { Textarea } from "@/components/ui/textarea";
 import type { Person } from "@/lib/db/types";
 
@@ -64,12 +65,13 @@ export function PersonBasicFields({
           defaultValue={person.date_of_birth ?? ""}
         />
       </FormField>
-      <FormField label="Avatar URL" htmlFor={`${prefix}avatar`}>
-        <Input
+      <FormField label="Profile photo" htmlFor={`${prefix}avatar`}>
+        <MediaField
           id={`${prefix}avatar`}
           name="avatar_url"
-          type="url"
-          defaultValue={person.avatar_url ?? ""}
+          kind="avatar"
+          aspect="round"
+          defaultValue={person.avatar_url}
         />
       </FormField>
       {showNotes && (

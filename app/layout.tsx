@@ -54,6 +54,7 @@ export default async function RootLayout({
     ? {
         email: session.email,
         fullName: session.fullName,
+        avatarUrl: session.avatarUrl,
         isStaff: session.isStaff,
         actualIsStaff: session.actualIsStaff,
         isAdmin: session.isAdmin,
