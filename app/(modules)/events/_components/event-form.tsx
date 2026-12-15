@@ -30,6 +30,7 @@ export function EventForm({
   commissions,
   bodies,
   promotions,
+  owners,
   hiddenFields,
 }: {
   action: (fd: FormData) => void | Promise<void>;
@@ -39,6 +40,8 @@ export function EventForm({
   commissions: Pick<Commission, "id" | "abbreviation" | "name" | "state">[];
   bodies: Pick<SanctioningBody, "id" | "abbreviation" | "name">[];
   promotions: Pick<Promotion, "id" | "name" | "abbreviation">[];
+  // Staff only: the promoter accounts this event can be assigned to.
+  owners?: { id: string; label: string }[];
   hiddenFields?: Record<string, string>;
 }) {
   const publicInfo = parsePublicInfo(defaults?.public_info);
@@ -152,6 +155,29 @@ export function EventForm({
               first.
             </div>
           </FormField>
+          {owners && (
+            <FormField
+              label="Promoter account"
+              htmlFor="created_by"
+              hint="Who runs this event. They can see and edit it."
+            >
+              <NativeSelect
+                id="created_by"
+                name="created_by"
+                defaultValue={defaults?.created_by ?? ""}
+              >
+                <option value="">Me</option>
+                {defaults?.created_by && !owners.some((o) => o.id === defaults.created_by) && (
+                  <option value={defaults.created_by}>Current owner</option>
+                )}
+                {owners.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </FormField>
+          )}
           <FormField label="Promoter (legacy free-text)" htmlFor="promoter">
             <Input
               id="promoter"

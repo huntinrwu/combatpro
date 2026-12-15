@@ -139,7 +139,7 @@ export default async function ControlRoomPage({
       .eq("is_live", true)
       .maybeSingle<EventStream>(),
   ]);
-  if (!event || !canViewEvent(event, viewer)) notFound();
+  if (!event || !(await canViewEvent(event.id, viewer))) notFound();
 
   const bouts = (rawBouts ?? []) as RoomBoutRow[];
 

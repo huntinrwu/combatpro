@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { DateTile } from "@/components/date-tile";
 import { Button } from "@/components/ui/button";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
-import { eventOwnerScope } from "@/lib/auth/event-scope";
+import { visibleEventIds } from "@/lib/auth/event-scope";
 import { canCreateEvents } from "@/lib/auth/roles";
 import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
@@ -52,7 +52,7 @@ export default async function EventsListPage({
   searchParams: Promise<Search>;
 }) {
   const viewer = await requireModuleAccess("events");
-  const ownerScope = eventOwnerScope(viewer);
+  const visible = await visibleEventIds(viewer);
   const { view: rawView, sort: rawSort } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
@@ -78,8 +78,8 @@ export default async function EventsListPage({
     .select("id, name, promoter, event_date, primary_sport, event_type, venue, city, state, status")
     .order("event_date", { ascending: false });
   const [{ data: events, error }, session] = await Promise.all([
-    // Promoters only get the events they created.
-    ownerScope ? eventsQuery.eq("created_by", ownerScope) : eventsQuery,
+    // Everyone but staff and regulators only gets the events they are assigned to.
+    visible ? eventsQuery.in("id", visible) : eventsQuery,
     getSessionUser(),
   ]);
   const canCreate = session ? canCreateEvents(session.approvedRoles, session.isStaff) : false;

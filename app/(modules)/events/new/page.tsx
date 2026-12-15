@@ -1,11 +1,14 @@
 import { createEvent } from "../actions";
 import { EventForm } from "../_components/event-form";
-import { loadEventFormOptions } from "../_lib/event-form-options";
+import { loadEventFormOptions, loadPromoterAccounts } from "../_lib/event-form-options";
 import { requireEventCreator } from "@/lib/auth/session";
 
 export default async function NewEventPage() {
-  await requireEventCreator();
-  const { commissions, bodies, promotions } = await loadEventFormOptions();
+  const user = await requireEventCreator();
+  const [{ commissions, bodies, promotions }, owners] = await Promise.all([
+    loadEventFormOptions(),
+    user.isStaff ? loadPromoterAccounts() : undefined,
+  ]);
 
   return (
     <>
@@ -23,6 +26,7 @@ export default async function NewEventPage() {
         commissions={commissions}
         bodies={bodies}
         promotions={promotions}
+        owners={owners}
       />
     </>
   );

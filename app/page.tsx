@@ -35,7 +35,7 @@ import {
 } from "./_components/dashboard/upcoming-events-widget";
 import { db } from "@/lib/db/client";
 import { getSessionUser } from "@/lib/auth/session";
-import { eventOwnerScope } from "@/lib/auth/event-scope";
+import { visibleEventIds } from "@/lib/auth/event-scope";
 import { ROLE_LABELS, canCreateEvents } from "@/lib/auth/roles";
 import type { Bout, EventOfficial, EventRow, Fighter } from "@/lib/db/types";
 
@@ -63,6 +63,7 @@ export default async function Home() {
   if (!user.isStaff && user.approvedRoles.length === 0) redirect("/pending");
 
   const supabase = db();
+  const visible = await visibleEventIds(user);
   const today = new Date().toISOString().slice(0, 10);
   const roles = new Set(user.approvedRoles);
   const email = user.email.toLowerCase();
@@ -80,9 +81,8 @@ export default async function Home() {
         .in("status", ["draft", "scheduled"])
         .order("event_date", { ascending: true })
         .limit(5);
-      // Promoters only see their own events.
-      const scope = eventOwnerScope(user);
-      return scope ? q.eq("created_by", scope) : q;
+      // Only events the user is assigned to (staff and regulators: all).
+      return visible ? q.in("id", visible) : q;
     })(),
     supabase
       .from("fighters")
@@ -99,8 +99,7 @@ export default async function Home() {
         .select("id", { count: "exact", head: true })
         .gte("event_date", today)
         .in("status", ["draft", "scheduled"]);
-      const scope = eventOwnerScope(user);
-      return scope ? q.eq("created_by", scope) : q;
+      return visible ? q.in("id", visible) : q;
     })(),
     supabase.from("fighters").select("id", { count: "exact", head: true }),
     user.isStaff

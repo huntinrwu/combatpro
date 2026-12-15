@@ -1,6 +1,6 @@
 import { db } from "@/lib/db/client";
 import { getSessionUser } from "@/lib/auth/session";
-import { eventOwnerScope } from "@/lib/auth/event-scope";
+import { visibleEventIds } from "@/lib/auth/event-scope";
 import type { SearchHit } from "@/app/_components/dashboard/search-types";
 import type { EventRow, Fighter } from "@/lib/db/types";
 
@@ -14,6 +14,7 @@ export async function GET(req: Request) {
 
   const like = `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
   const supabase = db();
+  const visible = await visibleEventIds(user);
 
   const [{ data: fighters }, { data: events }] = await Promise.all([
     supabase
@@ -28,9 +29,8 @@ export async function GET(req: Request) {
         .ilike("name", like)
         .order("event_date", { ascending: false })
         .limit(5);
-      // Promoters only find their own events.
-      const scope = eventOwnerScope(user);
-      return scope ? q.eq("created_by", scope) : q;
+      // Only events the user is assigned to (staff and regulators: all).
+      return visible ? q.in("id", visible) : q;
     })(),
   ]);
 
