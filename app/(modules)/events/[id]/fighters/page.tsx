@@ -11,6 +11,7 @@ import {
   updateEventFighter,
 } from "./actions";
 import { AddFightersPanel, type FighterCandidate } from "./_components/add-fighters-panel";
+import { RemovedList } from "../_components/removed-list";
 import { loadEventDetail } from "../_lib/event-detail";
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
@@ -627,6 +628,7 @@ export default async function EventFightersPage({
                 </CardContent>
               </Card>
             )}
+            <RemovedList eventId={event.id} kind="fighter" />
             <Card collapsible={false}>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">

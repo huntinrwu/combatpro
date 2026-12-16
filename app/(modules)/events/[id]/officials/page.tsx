@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { UserPlus, X } from "lucide-react";
 
 import { assignEventOfficial, unassignEventOfficial } from "./actions";
+import { RemovedList } from "../_components/removed-list";
 import { loadEventDetail } from "../_lib/event-detail";
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
@@ -185,6 +186,8 @@ export default async function EventOfficialsPage({
       </div>
 
       {canEdit && (
+        <div className="space-y-6">
+        <RemovedList eventId={event.id} kind="official" />
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -256,6 +259,7 @@ export default async function EventOfficialsPage({
             )}
           </CardContent>
         </Card>
+        </div>
       )}
     </div>
   );
