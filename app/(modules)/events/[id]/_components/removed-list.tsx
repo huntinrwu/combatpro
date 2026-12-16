@@ -15,9 +15,11 @@ type Removal = { id: string; name: string; removed_at: string };
 export async function RemovedList({
   eventId,
   kind,
+  title = "Removed",
 }: {
   eventId: string;
-  kind: "fighter" | "official";
+  kind: "fighter" | "official" | "medical";
+  title?: string;
 }) {
   const { data } = await db()
     .from("event_removals")
@@ -34,7 +36,7 @@ export async function RemovedList({
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <Undo2 className="h-4 w-4" />
-          Removed ({removed.length})
+          {title} ({removed.length})
         </CardTitle>
       </CardHeader>
       <CardContent>

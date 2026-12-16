@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { UserPlus, X } from "lucide-react";
 
 import { assignEventOfficial, unassignEventOfficial } from "./actions";
+import { MedicalStaffCard } from "./_components/medical-staff-card";
 import { RemovedList } from "../_components/removed-list";
 import { loadEventDetail } from "../_lib/event-detail";
 import { db } from "@/lib/db/client";
@@ -183,11 +184,13 @@ export default async function EventOfficialsPage({
             )}
           </CardContent>
         </Card>
+        <MedicalStaffCard eventId={event.id} canEdit={canEdit} />
       </div>
 
       {canEdit && (
         <div className="space-y-6">
         <RemovedList eventId={event.id} kind="official" />
+        <RemovedList eventId={event.id} kind="medical" title="Removed medical staff" />
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">

@@ -9,7 +9,7 @@ import { requireEventEditor } from "./_lib/require-editor";
 
 type Removal = {
   id: string;
-  kind: "fighter" | "official";
+  kind: "fighter" | "official" | "medical";
   name: string;
   row: Record<string, unknown>;
 };
@@ -33,7 +33,11 @@ export async function restoreRemoval(formData: FormData) {
   // Officials are assigned by staff only, so only staff put them back.
   if (removal.kind === "official") await requireStaff();
 
-  const table = removal.kind === "fighter" ? "event_fighters" : "event_officials";
+  const table = {
+    fighter: "event_fighters",
+    official: "event_officials",
+    medical: "event_medical_staff",
+  }[removal.kind];
   const { error } = await supabase.from(table).insert(removal.row);
   // 23505: they were added again in the meantime, so they are already back.
   if (error && error.code !== "23505") {
