@@ -1,5 +1,6 @@
 "use client";
 
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { useState } from "react";
 import { RotateCcw, SkipForward, Trophy } from "lucide-react";
 
@@ -36,22 +37,22 @@ export function ResultForm({
           {bout.result === "exhibition" && "Fought, no winner"}
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <form action={advanceToNextBout}>
+          <ToastedForm action={advanceToNextBout}>
             <input type="hidden" name="event_id" value={eventId} />
             <input type="hidden" name="current_bout_id" value={bout.id} />
             <Button type="submit">
               <SkipForward className="h-4 w-4" />
               Advance to next bout
             </Button>
-          </form>
-          <form action={clearBoutResult}>
+          </ToastedForm>
+          <ToastedForm action={clearBoutResult} confirm="Clear this result? The fighters&apos; records are rolled back.">
             <input type="hidden" name="bout_id" value={bout.id} />
             <input type="hidden" name="event_id" value={eventId} />
             <Button type="submit" variant="ghost" size="sm">
               <RotateCcw className="h-3.5 w-3.5" />
               Clear result
             </Button>
-          </form>
+          </ToastedForm>
         </div>
       </div>
     );
@@ -84,7 +85,7 @@ export function ResultForm({
   };
 
   return (
-    <form
+    <ToastedForm
       action={declareResultAndAdvance}
       className="space-y-4 rounded-2xl border border-white/10 bg-white/[0.02] p-5"
     >
@@ -164,6 +165,6 @@ export function ResultForm({
         automatically. &quot;No winner&quot; is for smokers and exhibitions: it counts as
         experience, not as a win or loss.
       </p>
-    </form>
+    </ToastedForm>
   );
 }

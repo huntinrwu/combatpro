@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -21,7 +22,7 @@ export async function upsertPurse(formData: FormData) {
   const bout_id = formData.get("bout_id")?.toString();
   const event_id = formData.get("event_id")?.toString();
   const corner = requireCorner(formData.get("corner"));
-  if (!bout_id || !event_id) throw new Error("bout is required.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
 
   const payload = {
     bout_id,
@@ -51,7 +52,7 @@ export async function markPursePaid(formData: FormData) {
   const corner = requireCorner(formData.get("corner"));
   const paid_by = orNull(formData.get("paid_by"));
   const payment_reference = orNull(formData.get("payment_reference"));
-  if (!bout_id || !event_id) throw new Error("bout is required.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
 
   const { error } = await db()
     .from("bout_purses")
@@ -72,7 +73,7 @@ export async function unmarkPursePaid(formData: FormData) {
   const bout_id = formData.get("bout_id")?.toString();
   const event_id = formData.get("event_id")?.toString();
   const corner = requireCorner(formData.get("corner"));
-  if (!bout_id || !event_id) throw new Error("bout is required.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
 
   const { error } = await db()
     .from("bout_purses")

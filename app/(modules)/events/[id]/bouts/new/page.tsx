@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -104,7 +105,7 @@ export default async function NewBoutPage({
         <h1 className="font-heading text-3xl font-semibold tracking-tight">Add bout</h1>
       </header>
 
-      <form action={createBout} className="space-y-6">
+      <ToastedForm action={createBout} className="space-y-6">
         <input type="hidden" name="event_id" value={event.id} />
 
         <Card>
@@ -295,7 +296,7 @@ export default async function NewBoutPage({
           <Button type="submit">Add bout</Button>
           <Button variant="ghost" render={<Link href={`/events/${event.id}`}>Cancel</Link>} />
         </div>
-      </form>
+      </ToastedForm>
     </>
   );
 }

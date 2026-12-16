@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Tv } from "lucide-react";
@@ -127,7 +128,7 @@ export default async function JudgeScoringPage({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <form action={submitScorecard} className="space-y-4">
+          <ToastedForm action={submitScorecard} className="space-y-4">
             <input type="hidden" name="bout_id" value={boutId} />
             <input type="hidden" name="judge_official_id" value={activeJudgeId} />
             <input type="hidden" name="round_number" value={activeRound} />
@@ -170,7 +171,7 @@ export default async function JudgeScoringPage({
             <Button type="submit" className="w-full" size="lg">
               Submit round {activeRound}
             </Button>
-          </form>
+          </ToastedForm>
         </CardContent>
       </Card>
 

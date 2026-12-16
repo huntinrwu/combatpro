@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -122,7 +123,7 @@ export default async function EventFinalizePage({
       </div>
 
       <div className="mb-6 flex flex-wrap items-center gap-2 rounded-lg border border-border/70 bg-muted/30 p-3">
-        <form action={fileAllFightReports}>
+        <ToastedForm action={fileAllFightReports}>
           <input type="hidden" name="event_id" value={event.id} />
           <Button
             type="submit"
@@ -136,28 +137,28 @@ export default async function EventFinalizePage({
               <span className="ml-1 text-muted-foreground">({missingReports})</span>
             )}
           </Button>
-        </form>
-        <form action={setEventStatus}>
+        </ToastedForm>
+        <ToastedForm action={setEventStatus}>
           <input type="hidden" name="event_id" value={event.id} />
           <input type="hidden" name="status" value="complete" />
           <Button type="submit" size="sm" disabled={!eligibleForComplete}>
             <CheckCircle2 className="h-3.5 w-3.5" />
             Mark event complete
           </Button>
-        </form>
+        </ToastedForm>
         {!allDeclared && (
           <p className="text-xs text-muted-foreground">
             Declare every bout&apos;s result to unlock event completion.
           </p>
         )}
         {event.status === "complete" && (
-          <form action={setEventStatus}>
+          <ToastedForm action={setEventStatus}>
             <input type="hidden" name="event_id" value={event.id} />
             <input type="hidden" name="status" value="scheduled" />
             <Button type="submit" size="sm" variant="ghost">
               Re-open
             </Button>
-          </form>
+          </ToastedForm>
         )}
       </div>
 
@@ -265,7 +266,7 @@ function ResultForm({
   noWinnerFirst: boolean;
 }) {
   return (
-    <form action={declareBoutResult} className="space-y-3 rounded-lg border border-border/70 p-3">
+    <ToastedForm action={declareBoutResult} className="space-y-3 rounded-lg border border-border/70 p-3">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
           Result
@@ -363,7 +364,7 @@ function ResultForm({
           {bout.result ? "Update result" : "Declare result"}
         </Button>
       </div>
-    </form>
+    </ToastedForm>
   );
 }
 
@@ -408,14 +409,14 @@ function ReportPanel({ bout, eventId }: { bout: BoutRow; eventId: string }) {
         </a>
         <div className="ml-auto flex items-center gap-1">
           {!filed && bout.result && (
-            <form action={markDocumentFiled}>
+            <ToastedForm action={markDocumentFiled}>
               <input type="hidden" name="bout_id" value={bout.id} />
               <input type="hidden" name="event_id" value={eventId} />
               <input type="hidden" name="kind" value="fight_report" />
               <Button type="submit" size="sm" variant="outline">
                 Mark filed
               </Button>
-            </form>
+            </ToastedForm>
           )}
         </div>
       </div>

@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -9,7 +10,7 @@ import type { BoutDocumentKind } from "@/lib/db/types";
 
 function requireKind(raw: FormDataEntryValue | null): BoutDocumentKind {
   if (raw === "bout_agreement" || raw === "fight_report") return raw;
-  throw new Error("document kind must be bout_agreement or fight_report");
+  throw new UserError("document kind must be bout_agreement or fight_report");
 }
 
 export async function markDocumentFiled(formData: FormData) {
@@ -22,7 +23,7 @@ export async function markDocumentFiled(formData: FormData) {
   const reference = orNull(formData.get("reference"));
   const notes = orNull(formData.get("notes"));
 
-  if (!bout_id || !event_id) throw new Error("bout is required.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
 
   // One row per (bout, kind) — unique constraint makes this a single upsert.
   // Re-filing bumps filed_at.
@@ -52,7 +53,7 @@ export async function unmarkDocumentFiled(formData: FormData) {
   const event_id = formData.get("event_id")?.toString();
   const kind = requireKind(formData.get("kind"));
 
-  if (!bout_id || !event_id) throw new Error("bout is required.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
 
   const { error } = await db()
     .from("bout_documents")

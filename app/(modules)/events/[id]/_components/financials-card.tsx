@@ -140,7 +140,7 @@ function LedgerSection({
                   {isRevenue ? "+" : "−"}
                   {fmtMoney(num(e.amount))}
                 </div>
-                <ToastedForm action={deleteLedgerEntry} successMessage="Entry deleted">
+                <ToastedForm action={deleteLedgerEntry} confirm="Delete this entry? This can&apos;t be undone." successMessage="Entry deleted">
                   <input type="hidden" name="id" value={e.id} />
                   <input type="hidden" name="event_id" value={eventId} />
                   <Button

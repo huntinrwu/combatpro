@@ -243,7 +243,7 @@ export default async function VendorsPage({
                     }
                   />
                   <ToastedForm
-                    action={deleteVendor}
+                    action={deleteVendor} confirm="Delete this vendor? This can&apos;t be undone."
                     successMessage="Vendor deleted"
                   >
                     <input type="hidden" name="id" value={v.id} />

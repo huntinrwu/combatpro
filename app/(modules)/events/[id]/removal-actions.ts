@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/lib/db/client";
@@ -19,7 +20,7 @@ type Removal = {
 export async function restoreRemoval(formData: FormData) {
   const event_id = formData.get("event_id")?.toString();
   const removal_id = formData.get("removal_id")?.toString();
-  if (!event_id || !removal_id) throw new Error("Missing fields.");
+  if (!event_id || !removal_id) throw new UserError("Missing fields.");
   await requireEventEditor(event_id);
 
   const supabase = db();
@@ -42,7 +43,7 @@ export async function restoreRemoval(formData: FormData) {
   // 23505: they were added again in the meantime, so they are already back.
   if (error && error.code !== "23505") {
     console.error("[event:restore]", error.code, error.message);
-    throw new Error(
+    throw new UserError(
       error.code === "23503"
         ? `${removal.name} is no longer in the registry, so they can't be put back.`
         : "Could not put them back. Please try again.",

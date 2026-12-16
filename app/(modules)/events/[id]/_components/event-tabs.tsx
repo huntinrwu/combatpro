@@ -18,7 +18,7 @@ export function EventTabs({ tabs, basePath }: { tabs: EventTab[]; basePath: stri
 
   return (
     <nav
-      className="-mb-px flex flex-wrap gap-1 border-b border-border/60 text-sm print:hidden"
+      className="-mb-px flex gap-1 overflow-x-auto border-b border-border/60 text-sm sm:flex-wrap sm:overflow-visible print:hidden"
       aria-label="Event sections"
     >
       {tabs.map((t) => {
@@ -29,7 +29,7 @@ export function EventTabs({ tabs, basePath }: { tabs: EventTab[]; basePath: stri
             key={t.slug}
             href={t.href}
             className={cn(
-              "flex items-center gap-1.5 rounded-t-md border-b-2 px-3 py-2 transition-colors",
+              "flex shrink-0 items-center gap-1.5 rounded-t-md border-b-2 px-3 py-2 transition-colors",
               active
                 ? "border-foreground text-foreground"
                 : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",

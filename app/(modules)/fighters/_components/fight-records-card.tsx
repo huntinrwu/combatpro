@@ -97,7 +97,7 @@ export function FightRecordsCard({
         </div>
         <div className="flex items-center gap-2">
           {isStaff && gap > 0 && records.length > 0 && (
-            <form action={backfillDeclaredFightRecords}>
+            <ToastedForm action={backfillDeclaredFightRecords}>
               <input type="hidden" name="fighter_id" value={fighterId} />
               <Button
                 type="submit"
@@ -108,7 +108,7 @@ export function FightRecordsCard({
                 <Plus className="h-3 w-3" />
                 Backfill {gap} declared
               </Button>
-            </form>
+            </ToastedForm>
           )}
           <Button
             size="sm"
@@ -142,7 +142,7 @@ export function FightRecordsCard({
                 . Backfill to seed placeholder rows you can fill in later.
               </div>
               {isStaff && (
-                <form
+                <ToastedForm
                   action={backfillDeclaredFightRecords}
                   className="mt-3 inline-block"
                 >
@@ -151,7 +151,7 @@ export function FightRecordsCard({
                     <Plus className="h-3 w-3" />
                     Backfill from declared record
                   </Button>
-                </form>
+                </ToastedForm>
               )}
             </>
           ) : (

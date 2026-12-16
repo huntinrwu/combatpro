@@ -152,7 +152,7 @@ export default async function VendorDetailPage({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <ToastedForm action={deleteVendor} successMessage="Vendor deleted">
+          <ToastedForm action={deleteVendor} confirm="Delete this vendor? This can&apos;t be undone." successMessage="Vendor deleted">
             <input type="hidden" name="id" value={vendor.id} />
             <Button
               type="submit"

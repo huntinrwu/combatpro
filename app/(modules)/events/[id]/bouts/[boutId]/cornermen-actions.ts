@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -14,9 +15,9 @@ export async function addCornerman(formData: FormData) {
   const name = orNull(formData.get("name"));
   const roleRaw = orNull(formData.get("role"));
 
-  if (!bout_id || !event_id) throw new Error("Missing bout_id / event_id.");
+  if (!bout_id || !event_id) throw new UserError("Missing bout_id / event_id.");
   const corner = requireCorner(formData.get("corner"));
-  if (!name) throw new Error("Cornerman name is required.");
+  if (!name) throw new UserError("Cornerman name is required.");
 
   const role: CornermanRole =
     CORNERMAN_ROLES.find((r) => r.value === roleRaw)?.value ?? "head_coach";
@@ -38,7 +39,7 @@ export async function deleteCornerman(formData: FormData) {
   const id = orNull(formData.get("id"));
   const bout_id = orNull(formData.get("bout_id"));
   const event_id = orNull(formData.get("event_id"));
-  if (!id || !bout_id || !event_id) throw new Error("Missing fields.");
+  if (!id || !bout_id || !event_id) throw new UserError("Missing fields.");
 
   // Scope by bout so a rogue id can't delete a cornerman from another bout.
   const { error } = await db()

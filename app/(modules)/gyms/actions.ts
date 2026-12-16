@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -10,7 +11,7 @@ import { requireModuleAccess, requireStaff } from "@/lib/auth/session";
 // Shared by create + update. Name is the only required field.
 function gymPayload(formData: FormData) {
   const name = str(formData.get("name"));
-  if (!name) throw new Error("Gym name is required.");
+  if (!name) throw new UserError("Gym name is required.");
   return {
     name,
     city: str(formData.get("city")),
@@ -39,7 +40,7 @@ export async function updateGym(formData: FormData) {
   await requireStaff();
 
   const id = str(formData.get("id"));
-  if (!id) throw new Error("Missing gym id.");
+  if (!id) throw new UserError("Missing gym id.");
 
   const payload = gymPayload(formData);
 
@@ -54,7 +55,7 @@ export async function updateGym(formData: FormData) {
 export async function assignFighterGym(formData: FormData) {
   await requireStaff();
   const fighter_id = str(formData.get("fighter_id"));
-  if (!fighter_id) throw new Error("Missing fighter_id.");
+  if (!fighter_id) throw new UserError("Missing fighter_id.");
 
   const gym_id = idOrNull(formData.get("gym_id"));
 

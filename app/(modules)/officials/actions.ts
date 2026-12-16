@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -22,7 +23,7 @@ function officialPayload(formData: FormData) {
     (OFFICIAL_ROLES as string[]).includes(r),
   );
   if (!full_name || roles.length === 0) {
-    throw new Error("Name and at least one role are required.");
+    throw new UserError("Name and at least one role are required.");
   }
   return {
     full_name,
@@ -54,7 +55,7 @@ export async function createOfficial(formData: FormData) {
 export async function updateOfficial(formData: FormData) {
   await requireStaff();
   const id = formData.get("id")?.toString();
-  if (!id) throw new Error("Missing official id.");
+  if (!id) throw new UserError("Missing official id.");
 
   const { error } = await db()
     .from("officials")
@@ -74,7 +75,7 @@ export async function linkOfficialToSanctioningBody(formData: FormData) {
   const official_id = formData.get("official_id")?.toString();
   const sanctioning_body_id = formData.get("sanctioning_body_id")?.toString();
   if (!official_id || !sanctioning_body_id) {
-    throw new Error("Official and sanctioning body are required.");
+    throw new UserError("Official and sanctioning body are required.");
   }
 
   const rawStatus = formData.get("status")?.toString() ?? "active";
@@ -106,7 +107,7 @@ export async function unlinkOfficialFromSanctioningBody(formData: FormData) {
   const official_id = formData.get("official_id")?.toString();
   const sanctioning_body_id = formData.get("sanctioning_body_id")?.toString();
   if (!id || !official_id || !sanctioning_body_id) {
-    throw new Error("Missing link id, official, or sanctioning body.");
+    throw new UserError("Missing link id, official, or sanctioning body.");
   }
 
   // Constrain by the pair so a rogue id can only delete the intended row.

@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Handshake, Trash2, Wallet } from "lucide-react";
@@ -301,7 +302,7 @@ export default async function EventSponsorsPage({
                                       sponsors={sponsorList}
                                       existing={s}
                                     />
-                                    <form action={toggleEventSponsorPaid}>
+                                    <ToastedForm action={toggleEventSponsorPaid}>
                                       <input type="hidden" name="id" value={s.id} />
                                       <input
                                         type="hidden"
@@ -319,8 +320,8 @@ export default async function EventSponsorsPage({
                                       >
                                         <Wallet className="h-3 w-3" />
                                       </Button>
-                                    </form>
-                                    <form action={removeEventSponsor}>
+                                    </ToastedForm>
+                                    <ToastedForm action={removeEventSponsor} confirm="Remove this sponsor from the event? Its ledger entry is deleted too.">
                                       <input type="hidden" name="id" value={s.id} />
                                       <input
                                         type="hidden"
@@ -336,7 +337,7 @@ export default async function EventSponsorsPage({
                                       >
                                         <Trash2 className="h-3 w-3" />
                                       </Button>
-                                    </form>
+                                    </ToastedForm>
                                   </div>
                                 ) : (
                                   <span className="block text-right text-xs text-muted-foreground">

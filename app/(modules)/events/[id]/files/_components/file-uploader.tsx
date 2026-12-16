@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/user-error";
 import { useRef, useState } from "react";
 import { Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -45,7 +46,7 @@ export function FileUploader({ eventId }: { eventId: string }) {
           await uploadEventFile(fd);
           ok++;
         } catch (err) {
-          toast.error(err instanceof Error && err.message ? err.message : `${file.name} failed.`);
+          toast.error(errorMessage(err, `${file.name} failed.`));
         }
       }
       setProgress({ done: i + 1, total: files.length });

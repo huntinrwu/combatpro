@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { GitMerge, UserCircle, Archive, Pencil } from "lucide-react";
 
@@ -145,7 +146,7 @@ export default async function PersonsAdminPage({
         </div>
       </div>
 
-      <form className="mb-4 flex flex-wrap items-center gap-2" method="get">
+      <Form className="mb-4 flex flex-wrap items-center gap-2" action="/admin/persons">
         <Input
           type="search"
           name="q"
@@ -161,7 +162,7 @@ export default async function PersonsAdminPage({
         >
           {includeMerged ? "Hide merged" : "Show merged"}
         </a>
-      </form>
+      </Form>
 
       <Card className="mb-6">
         <CardHeader>

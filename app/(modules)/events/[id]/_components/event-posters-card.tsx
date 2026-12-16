@@ -49,7 +49,7 @@ export async function EventPostersCard({ eventId }: { eventId: string }) {
                 {signed?.[i]?.signedUrl ? (
                   // Signed URLs change on every load, so next/image caching doesn't apply.
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={signed[i].signedUrl}
                     alt={p.filename}
                     className="aspect-[3/4] w-full rounded-md border border-border/70 bg-muted object-cover"

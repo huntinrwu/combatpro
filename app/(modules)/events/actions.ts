@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { copyWeighInsToBouts } from "@/lib/db/roster-weigh-in";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -34,7 +35,7 @@ function eventFieldsFrom(formData: FormData) {
   const primary_sport = formData.get("primary_sport")?.toString().trim();
   const event_type = EVENT_TYPES.find((t) => t === formData.get("event_type"));
   if (!name || !event_date || !primary_sport || !event_type) {
-    throw new Error("Name, date, sport, and type of event are required.");
+    throw new UserError("Name, date, sport, and type of event are required.");
   }
 
   return {
@@ -107,7 +108,7 @@ export async function createEvent(formData: FormData) {
 export async function updateEvent(formData: FormData) {
   const user = await requireUser();
   const id = formData.get("id")?.toString();
-  if (!id) throw new Error("Missing event id.");
+  if (!id) throw new UserError("Missing event id.");
 
   const { data: existing } = await db()
     .from("events")
@@ -115,8 +116,8 @@ export async function updateEvent(formData: FormData) {
     .select("*")
     .eq("id", id)
     .maybeSingle<Pick<EventRow, "created_by" | "scoring_mode">>();
-  if (!existing) throw new Error("Event not found.");
-  if (!canEditEvent(existing, user)) throw new Error("Not authorized to edit this event.");
+  if (!existing) throw new UserError("Event not found.");
+  if (!canEditEvent(existing, user)) throw new UserError("Not authorized to edit this event.");
 
   const fields = eventFieldsFrom(formData);
   // Staff can hand the event to a promoter account ("" keeps it with them).
@@ -162,7 +163,7 @@ export async function setBoutScoring(formData: FormData) {
   const bout_id = formData.get("bout_id")?.toString() ?? "";
   await requireEventEditor(event_id);
   const scoring_mode = parseScoringMode(formData.get("scoring_mode"));
-  if (!bout_id || !scoring_mode) throw new Error("Bout and scoring are required.");
+  if (!bout_id || !scoring_mode) throw new UserError("Bout and scoring are required.");
 
   const { error } = await db()
     .from("bouts")
@@ -183,7 +184,7 @@ export async function createBout(formData: FormData) {
   const sport = formData.get("sport")?.toString().trim();
 
   if (!event_id || !sport) {
-    throw new Error("Event and sport are required.");
+    throw new UserError("Event and sport are required.");
   }
 
   const contracted_weight_lbs = toNum(formData.get("contracted_weight_lbs"));
@@ -214,7 +215,7 @@ export async function createBout(formData: FormData) {
     payload.red_corner_fighter_id &&
     payload.red_corner_fighter_id === payload.blue_corner_fighter_id
   ) {
-    throw new Error("Red and blue corner cannot be the same fighter.");
+    throw new UserError("Red and blue corner cannot be the same fighter.");
   }
 
   const supabase = db();
@@ -245,7 +246,7 @@ export async function setCurrentBout(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const event_id = formData.get("event_id")?.toString();
   const bout_id = formData.get("bout_id")?.toString();
-  if (!event_id || !bout_id) throw new Error("event_id and bout_id required.");
+  if (!event_id || !bout_id) throw new UserError("event_id and bout_id required.");
 
   const { error } = await db()
     .from("events")
@@ -261,7 +262,7 @@ export async function setCurrentBout(formData: FormData) {
 export async function clearCurrentBout(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const event_id = formData.get("event_id")?.toString();
-  if (!event_id) throw new Error("event_id required.");
+  if (!event_id) throw new UserError("event_id required.");
 
   const { error } = await db()
     .from("events")
@@ -279,7 +280,7 @@ export async function advanceToNextBout(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const event_id = formData.get("event_id")?.toString();
   const current_bout_id = formData.get("current_bout_id")?.toString();
-  if (!event_id) throw new Error("event_id required.");
+  if (!event_id) throw new UserError("event_id required.");
 
   const supabase = db();
   const { data: bouts } = await supabase

@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { setCurrentBout } from "../../../../(modules)/events/actions";
 import type { ControlRoomBout } from "../../page";
 
@@ -15,7 +16,7 @@ export function NoLiveBout({
         Pick the next bout on deck to begin.
       </p>
       {nextBout && (
-        <form action={setCurrentBout} className="mt-6">
+        <ToastedForm action={setCurrentBout} className="mt-6">
           <input type="hidden" name="event_id" value={eventId} />
           <input type="hidden" name="bout_id" value={nextBout.id} />
           <button
@@ -25,7 +26,7 @@ export function NoLiveBout({
             Set bout {nextBout.bout_order ?? "?"} live —{" "}
             {nextBout.red?.full_name ?? "TBD"} vs {nextBout.blue?.full_name ?? "TBD"}
           </button>
-        </form>
+        </ToastedForm>
       )}
     </div>
   );

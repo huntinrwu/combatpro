@@ -1,3 +1,4 @@
+import { UserError } from "@/lib/user-error";
 import { db } from "@/lib/db/client";
 import { requireUser } from "@/lib/auth/session";
 import { canEditEvent } from "@/lib/auth/roles";
@@ -15,7 +16,7 @@ export async function requireEventEditor(eventId: string) {
     .select("created_by, primary_sport, event_type")
     .eq("id", eventId)
     .maybeSingle<EditableEvent>();
-  if (!event) throw new Error("Event not found.");
-  if (!canEditEvent(event, user)) throw new Error("Not authorized to edit this event.");
+  if (!event) throw new UserError("Event not found.");
+  if (!canEditEvent(event, user)) throw new UserError("Not authorized to edit this event.");
   return { user, event };
 }

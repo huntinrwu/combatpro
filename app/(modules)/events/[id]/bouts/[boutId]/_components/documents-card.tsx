@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { CheckCircle2, Download, FileText, RotateCcw } from "lucide-react";
 
@@ -89,7 +90,7 @@ export function DocumentsCard({
             </div>
 
             {!filed && !disabledReason && (
-              <form
+              <ToastedForm
                 action={markDocumentFiled}
                 className="mt-3 grid gap-2 border-t border-border/60 pt-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
               >
@@ -106,11 +107,11 @@ export function DocumentsCard({
                 <Button type="submit" size="sm">
                   Mark as filed
                 </Button>
-              </form>
+              </ToastedForm>
             )}
 
             {filed && (
-              <form action={unmarkDocumentFiled} className="mt-3 border-t border-border/60 pt-3">
+              <ToastedForm action={unmarkDocumentFiled} className="mt-3 border-t border-border/60 pt-3">
                 <input type="hidden" name="bout_id" value={boutId} />
                 <input type="hidden" name="event_id" value={eventId} />
                 <input type="hidden" name="kind" value={k.value} />
@@ -118,7 +119,7 @@ export function DocumentsCard({
                   <RotateCcw className="h-3.5 w-3.5" />
                   Unfile
                 </Button>
-              </form>
+              </ToastedForm>
             )}
           </div>
         );

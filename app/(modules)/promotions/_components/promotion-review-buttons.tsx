@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { Check, X } from "lucide-react";
 
 import { setPromotionStatus } from "../actions";
@@ -13,22 +14,22 @@ export function PromotionReviewButtons({
 }) {
   return (
     <>
-      <form action={setPromotionStatus}>
+      <ToastedForm action={setPromotionStatus}>
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="status" value="approved" />
         <Button type="submit" size="sm" variant="outline">
           <Check className={iconClassName} />
           Approve
         </Button>
-      </form>
-      <form action={setPromotionStatus}>
+      </ToastedForm>
+      <ToastedForm action={setPromotionStatus}>
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="status" value="rejected" />
         <Button type="submit" size="sm" variant="ghost">
           <X className={iconClassName} />
           Reject
         </Button>
-      </form>
+      </ToastedForm>
     </>
   );
 }

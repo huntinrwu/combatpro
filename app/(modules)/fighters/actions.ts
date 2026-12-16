@@ -1,11 +1,12 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { db, dbErr } from "@/lib/db/client";
 import { idOrNull, toInt, toNum } from "@/lib/form-utils";
-import { getSessionUser, requireStaff } from "@/lib/auth/session";
+import { requireModuleAccess, requireStaff } from "@/lib/auth/session";
 import { feetInToCm, inToCm } from "@/lib/units";
 import { GENDERS } from "@/lib/db/types";
 
@@ -111,7 +112,7 @@ function fighterPayload(formData: FormData) {
   const full_name = formData.get("full_name")?.toString().trim();
   const primary_sport = formData.get("primary_sport")?.toString().trim();
   if (!full_name || !primary_sport) {
-    throw new Error("Full name and primary sport are required.");
+    throw new UserError("Full name and primary sport are required.");
   }
   return {
     full_name,
@@ -152,16 +153,17 @@ function fighterPayload(formData: FormData) {
 }
 
 export async function createFighter(formData: FormData) {
+  // Same rule as the New fighter page that calls this.
+  const user = await requireModuleAccess("fighters");
   const { data, error } = await db()
     .from("fighters")
     .insert(fighterPayload(formData))
     .select("id")
     .single();
   if (error) dbErr(error);
-  const userId = (await getSessionUser())?.id ?? null;
   await Promise.all([
-    maybeLogWalkingWeight(data.id, formData, userId),
-    seedDeclaredFightRecords(data.id, formData, userId),
+    maybeLogWalkingWeight(data.id, formData, user.id),
+    seedDeclaredFightRecords(data.id, formData, user.id),
   ]);
   revalidatePath("/fighters");
   redirect(`/fighters/${data.id}`);
@@ -170,7 +172,7 @@ export async function createFighter(formData: FormData) {
 export async function updateFighter(formData: FormData) {
   const staff = await requireStaff();
   const id = formData.get("id")?.toString();
-  if (!id) throw new Error("Missing fighter id.");
+  if (!id) throw new UserError("Missing fighter id.");
 
   const { data, error } = await db()
     .from("fighters")
@@ -194,7 +196,7 @@ export async function updateFighter(formData: FormData) {
 export async function backfillDeclaredFightRecords(formData: FormData) {
   const staff = await requireStaff();
   const fighter_id = formData.get("fighter_id")?.toString();
-  if (!fighter_id) throw new Error("fighter_id is required.");
+  if (!fighter_id) throw new UserError("fighter_id is required.");
 
   const supabase = db();
   const [{ data: fighter }, { data: existing }] = await Promise.all([
@@ -218,7 +220,7 @@ export async function backfillDeclaredFightRecords(formData: FormData) {
       .select("result, is_pro")
       .eq("fighter_id", fighter_id),
   ]);
-  if (!fighter) throw new Error("Fighter not found.");
+  if (!fighter) throw new UserError("Fighter not found.");
 
   const existingRows = (existing ?? []) as Array<{
     result: "win" | "loss" | "draw" | "no_contest" | "exhibition";
@@ -265,7 +267,7 @@ export async function backfillDeclaredFightRecords(formData: FormData) {
 export async function updateFighterLicenses(formData: FormData) {
   await requireStaff();
   const fighter_id = formData.get("fighter_id")?.toString();
-  if (!fighter_id) throw new Error("fighter_id is required.");
+  if (!fighter_id) throw new UserError("fighter_id is required.");
 
   const raw = formData.get("licenses");
   const licenses =
@@ -289,7 +291,7 @@ export async function updateFighterLicenses(formData: FormData) {
 export async function deleteFighter(formData: FormData) {
   await requireStaff();
   const fighter_id = formData.get("fighter_id")?.toString();
-  if (!fighter_id) throw new Error("Missing fighter.");
+  if (!fighter_id) throw new UserError("Missing fighter.");
 
   const supabase = db();
   const [{ data: fighter }, { data: bouts }] = await Promise.all([
@@ -301,16 +303,16 @@ export async function deleteFighter(formData: FormData) {
       .select("event_id, result")
       .or(`red_corner_fighter_id.eq.${fighter_id},blue_corner_fighter_id.eq.${fighter_id}`),
   ]);
-  if (!fighter) throw new Error("That fighter no longer exists.");
+  if (!fighter) throw new UserError("That fighter no longer exists.");
 
   const typed = formData.get("confirm_name")?.toString().trim().toLowerCase();
   if (typed !== fighter.full_name.trim().toLowerCase()) {
-    throw new Error("The name you typed doesn't match.");
+    throw new UserError("The name you typed doesn't match.");
   }
 
   const onBouts = (bouts ?? []) as { event_id: string; result: string | null }[];
   if (onBouts.some((b) => b.result)) {
-    throw new Error("This fighter is on a bout with a declared result and can't be deleted.");
+    throw new UserError("This fighter is on a bout with a declared result and can't be deleted.");
   }
 
   const { error } = await supabase.from("fighters").delete().eq("id", fighter_id);

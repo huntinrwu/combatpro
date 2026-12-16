@@ -50,19 +50,6 @@ export type EventDetail = {
   sponsorSlots: EventSponsor[];
 };
 
-// Distinct red/blue fighter ids across a card.
-function fighterIdsOf(
-  bouts: Pick<Bout, "red_corner_fighter_id" | "blue_corner_fighter_id">[],
-): string[] {
-  return Array.from(
-    new Set(
-      bouts
-        .flatMap((b) => [b.red_corner_fighter_id, b.blue_corner_fighter_id])
-        .filter((x): x is string => Boolean(x)),
-    ),
-  );
-}
-
 // "Name (Gym)" for print sheets; a registry gym wins over the free-text one.
 export function fighterLabel(f: EventFighter | null | undefined): string {
   if (!f) return "TBD";
@@ -70,65 +57,82 @@ export function fighterLabel(f: EventFighter | null | undefined): string {
   return gym ? `${f.full_name} (${gym})` : f.full_name;
 }
 
+export type EventCore = Pick<EventDetail, "event" | "commission" | "sanctioningBody">;
+
+// Just the event, for tabs that need nothing else (Files, Regulatory,
+// Officials, Edit). Every event page loads through here, so this is also
+// where people are kept to the events they are assigned to: any other simply
+// doesn't exist for them. The access check runs alongside the read.
+export const loadEvent = cache(async (id: string): Promise<EventCore | null> => {
+  const [allowed, { data: eventRow }] = await Promise.all([
+    getSessionUser().then((viewer) => (viewer ? canViewEvent(id, viewer) : false)),
+    // Commission + sanctioning body ride along via events.commission_id and
+    // events.sanctioning_body_id (single FKs, so no embed hint needed).
+    db()
+      .from("events")
+      .select(
+        "*, commission:commissions(id, abbreviation, name, jurisdiction, website), sanctioning_body:sanctioning_bodies(id, abbreviation, name, scope, website)",
+      )
+      .eq("id", id)
+      .maybeSingle<
+        EventRow & {
+          commission: EventCommission | null;
+          sanctioning_body: EventSanctioningBody | null;
+        }
+      >(),
+  ]);
+  if (!eventRow || !allowed) return null;
+  const { commission, sanctioning_body: sanctioningBody, ...event } = eventRow;
+  return { event, commission, sanctioningBody };
+});
+
+const FIGHTER_EMBED = "id, full_name, gym, gym_id, gym_ref:gyms(name)";
+
+// The event plus its whole card and money, in one round trip: fighters ride
+// along on the bouts, and checks and purses are picked out through their bout.
 export const loadEventDetail = cache(async (id: string): Promise<EventDetail | null> => {
   const supabase = db();
 
-  const [viewer, { data: eventRow }, { data: bouts }, { data: ledger }, { data: sponsorSlots }] =
+  const [core, { data: bouts }, { data: ledger }, { data: sponsorSlots }, { data: checks }, { data: purses }] =
     await Promise.all([
-      getSessionUser(),
-      // Commission + sanctioning body ride along via events.commission_id and
-      // events.sanctioning_body_id (single FKs, so no embed hint needed).
-      supabase
-        .from("events")
-        .select(
-          "*, commission:commissions(id, abbreviation, name, jurisdiction, website), sanctioning_body:sanctioning_bodies(id, abbreviation, name, scope, website)",
-        )
-        .eq("id", id)
-        .maybeSingle<
-          EventRow & {
-            commission: EventCommission | null;
-            sanctioning_body: EventSanctioningBody | null;
-          }
-        >(),
+      loadEvent(id),
       supabase
         .from("bouts")
-        .select("*")
+        .select(
+          `*, red:fighters!red_corner_fighter_id(${FIGHTER_EMBED}), blue:fighters!blue_corner_fighter_id(${FIGHTER_EMBED})`,
+        )
         .eq("event_id", id)
         .order("bout_order", { ascending: true, nullsFirst: false }),
       supabase.from("event_ledger").select("*").eq("event_id", id).order("created_at"),
       supabase.from("event_sponsors").select("*").eq("event_id", id),
+      supabase
+        .from("bout_fighter_checks")
+        .select("*, bouts!inner(event_id)")
+        .eq("bouts.event_id", id),
+      supabase.from("bout_purses").select("*, bouts!inner(event_id)").eq("bouts.event_id", id),
     ]);
-  if (!eventRow) return null;
-  // Every event page loads through here, so this is where people are kept
-  // to the events they are assigned to: any other simply doesn't exist for them.
-  if (!viewer || !(await canViewEvent(eventRow.id, viewer))) return null;
-  const { commission, sanctioning_body: sanctioningBody, ...event } = eventRow;
+  if (!core) return null;
 
-  const boutList = (bouts ?? []) as Bout[];
-  const boutIds = boutList.map((b) => b.id);
-  const fighterIds = fighterIdsOf(boutList);
-
-  const [{ data: checks }, { data: purses }, { data: fighters }] = await Promise.all([
-    boutIds.length
-      ? supabase.from("bout_fighter_checks").select("*").in("bout_id", boutIds)
-      : Promise.resolve({ data: [] }),
-    boutIds.length
-      ? supabase.from("bout_purses").select("*").in("bout_id", boutIds)
-      : Promise.resolve({ data: [] }),
-    fighterIds.length
-      ? supabase
-          .from("fighters")
-          .select("id, full_name, gym, gym_id, gym_ref:gyms(name)")
-          .in("id", fighterIds)
-      : Promise.resolve({ data: [] }),
-  ]);
+  // Take the embedded rows back off, so everything downstream gets plain
+  // table rows as before.
+  const fighters: EventFighter[] = [];
+  const boutList = (
+    (bouts ?? []) as unknown as (Bout & { red: EventFighter | null; blue: EventFighter | null })[]
+  ).map(({ red, blue, ...bout }) => {
+    if (red) fighters.push(red);
+    if (blue) fighters.push(blue);
+    return bout as Bout;
+  });
+  const unbout = <T,>(rows: unknown): T[] =>
+    ((rows ?? []) as (T & { bouts?: unknown })[]).map((row) => {
+      delete row.bouts;
+      return row as T;
+    });
 
   const fighterMap = new Map<string, EventFighter>();
-  for (const f of (fighters ?? []) as unknown as EventFighter[]) {
-    fighterMap.set(f.id, f);
-  }
+  for (const f of fighters) fighterMap.set(f.id, f);
 
-  const checkList = (checks ?? []) as BoutFighterCheck[];
+  const checkList = unbout<BoutFighterCheck>(checks);
   const checksByBout = new Map<
     string,
     Partial<Record<"red" | "blue", BoutFighterCheck>>
@@ -140,14 +144,12 @@ export const loadEventDetail = cache(async (id: string): Promise<EventDetail | n
   }
 
   return {
-    event,
-    commission,
-    sanctioningBody,
+    ...core,
     bouts: boutList,
     fighterMap,
     checks: checkList,
     checksByBout,
-    purses: (purses ?? []) as BoutPurse[],
+    purses: unbout<BoutPurse>(purses),
     ledger: (ledger ?? []) as LedgerEntry[],
     sponsorSlots: (sponsorSlots ?? []) as EventSponsor[],
   };

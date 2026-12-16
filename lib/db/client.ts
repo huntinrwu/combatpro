@@ -1,3 +1,4 @@
+import { UserError } from "@/lib/user-error";
 import { createAdminClient } from "@/lib/supabase/server";
 
 // POC data-access helper: service-role bypass since RLS is off on POC tables.
@@ -14,5 +15,5 @@ export function dbErr(
   fallback = "Something went wrong. Please try again.",
 ): never {
   console.error("[db]", error?.code ?? "?", error?.message, error?.details ?? "");
-  throw new Error(fallback);
+  throw new UserError(fallback);
 }

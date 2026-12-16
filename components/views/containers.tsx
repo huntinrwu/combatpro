@@ -16,8 +16,8 @@ export function TableShell({
   className?: string;
 }) {
   return (
-    <div className={cn("overflow-hidden rounded-xl border border-border", className)}>
-      <table className="w-full text-sm">
+    <div className={cn("overflow-x-auto rounded-xl border border-border", className)}>
+      <table className="w-full min-w-max text-sm sm:min-w-0">
         <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
           {head}
         </thead>

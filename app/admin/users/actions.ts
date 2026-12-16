@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { createAdminClient } from "@/lib/supabase/server";
@@ -110,7 +111,7 @@ export async function addUser(_prev: AddUserResult, fd: FormData): Promise<AddUs
 export async function updateUserAccess(fd: FormData) {
   const reviewer = await requireStaff();
   const userId = fd.get("user_id")?.toString();
-  if (!userId) throw new Error("Missing user.");
+  if (!userId) throw new UserError("Missing user.");
   const roles = readRoles(fd);
   const admin = createAdminClient();
 
@@ -120,30 +121,30 @@ export async function updateUserAccess(fd: FormData) {
   if (reviewer.isAdmin) {
     const level = readLevel(fd);
     if (userId === reviewer.id && level !== "admin") {
-      throw new Error("You can't remove your own admin access.");
+      throw new UserError("You can't remove your own admin access.");
     }
     if (password && password.length < 8) {
-      throw new Error("The password must be at least 8 characters.");
+      throw new UserError("The password must be at least 8 characters.");
     }
     const { error: profileErr } = await admin
       .from("profiles")
       .update(flagsFor(level))
       .eq("id", userId);
-    if (profileErr) throw new Error("Could not save access.");
+    if (profileErr) throw new UserError("Could not save access.");
   } else {
     const { data: target } = await admin
       .from("profiles")
       .select("is_staff, is_admin")
       .eq("id", userId)
       .maybeSingle<{ is_staff: boolean; is_admin: boolean }>();
-    if (!target) throw new Error("User not found.");
+    if (!target) throw new UserError("User not found.");
     if (target.is_staff || target.is_admin) {
-      throw new Error("Only an admin can change a team member.");
+      throw new UserError("Only an admin can change a team member.");
     }
   }
 
   const grantErr = await approveRoles(userId, roles, reviewer.id);
-  if (grantErr) throw new Error("Could not save roles.");
+  if (grantErr) throw new UserError("Could not save roles.");
 
   // Unticked roles are taken away. Requests still waiting for review stay
   // where they are, on the Access requests tab.
@@ -155,7 +156,7 @@ export async function updateUserAccess(fd: FormData) {
       .eq("user_id", userId)
       .eq("status", "approved")
       .in("role", removed);
-    if (error) throw new Error("Could not remove roles.");
+    if (error) throw new UserError("Could not remove roles.");
   }
 
   if (password) {
@@ -163,7 +164,7 @@ export async function updateUserAccess(fd: FormData) {
       password,
       app_metadata: { must_set_password: true },
     });
-    if (error) throw new Error("Access saved, but the password could not be changed.");
+    if (error) throw new UserError("Access saved, but the password could not be changed.");
   }
 
   revalidatePath("/admin/users");
@@ -175,7 +176,7 @@ function readAssignment(fd: FormData) {
   const kind = fd.get("kind")?.toString() as AssignmentKind | undefined;
   const targetId = fd.get("target_id")?.toString();
   if (!userId || !targetId || !kind || !ASSIGNMENT_KINDS.includes(kind)) {
-    throw new Error("Pick something to assign.");
+    throw new UserError("Pick something to assign.");
   }
   return { user_id: userId, kind, target_id: targetId };
 }
@@ -188,7 +189,7 @@ export async function addAssignment(fd: FormData) {
   const { error } = await createAdminClient()
     .from("user_assignments")
     .upsert({ ...row, created_by: reviewer.id }, { onConflict: "user_id,kind,target_id" });
-  if (error) throw new Error("Could not save the assignment.");
+  if (error) throw new UserError("Could not save the assignment.");
   revalidatePath("/admin/users");
 }
 
@@ -201,6 +202,6 @@ export async function removeAssignment(fd: FormData) {
     .eq("user_id", row.user_id)
     .eq("kind", row.kind)
     .eq("target_id", row.target_id);
-  if (error) throw new Error("Could not remove the assignment.");
+  if (error) throw new UserError("Could not remove the assignment.");
   revalidatePath("/admin/users");
 }

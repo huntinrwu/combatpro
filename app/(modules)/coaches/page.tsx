@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Pencil, X } from "lucide-react";
 
@@ -93,7 +94,7 @@ export default async function CoachesPage({
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <form method="get" className="mb-3 flex flex-wrap items-center gap-2">
+          <Form action="/coaches" className="mb-3 flex flex-wrap items-center gap-2">
             {sort.param && <input type="hidden" name="sort" value={sort.param} />}
             <Input
               name="q"
@@ -118,7 +119,7 @@ export default async function CoachesPage({
               <Button size="sm" variant="ghost" render={<Link href="/coaches">Reset</Link>} />
             )}
             <SortControl {...sort.control} className="ml-auto" />
-          </form>
+          </Form>
 
           {list.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted-foreground">

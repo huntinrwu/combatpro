@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { Trash2, UserRound } from "lucide-react";
 
 import { addCornerman, deleteCornerman } from "../cornermen-actions";
@@ -89,7 +90,7 @@ function CornerColumn({
               <Badge variant="outline" className="text-[10px]">
                 {cornermanRoleLabel(c.role)}
               </Badge>
-              <form action={deleteCornerman}>
+              <ToastedForm action={deleteCornerman}>
                 <input type="hidden" name="id" value={c.id} />
                 <input type="hidden" name="bout_id" value={boutId} />
                 <input type="hidden" name="event_id" value={eventId} />
@@ -101,13 +102,13 @@ function CornerColumn({
                 >
                   <Trash2 className="h-3 w-3" />
                 </Button>
-              </form>
+              </ToastedForm>
             </li>
           ))}
         </ul>
       )}
 
-      <form
+      <ToastedForm
         action={addCornerman}
         className="grid gap-2 sm:grid-cols-[1.5fr_1fr_auto] sm:items-end"
       >
@@ -138,7 +139,7 @@ function CornerColumn({
         <Button type="submit" size="sm">
           Add
         </Button>
-      </form>
+      </ToastedForm>
     </div>
   );
 }

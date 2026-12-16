@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -21,7 +22,7 @@ function normalizeName(s: string): string {
 function requireOutcome(raw: FormDataEntryValue | null): FightOutcome {
   const v = typeof raw === "string" ? raw : "";
   if (!(FIGHT_OUTCOMES as readonly string[]).includes(v)) {
-    throw new Error("Invalid result.");
+    throw new UserError("Invalid result.");
   }
   return v as FightOutcome;
 }
@@ -67,14 +68,14 @@ async function reconcileConfidence(fighterId: string, opponentName: string, figh
 // 'reported'. Reconciliation then promotes/disputes as appropriate.
 export async function submitFightRecord(formData: FormData) {
   const user = await getSessionUser();
-  if (!user) throw new Error("Sign in to submit fight records.");
+  if (!user) throw new UserError("Sign in to submit fight records.");
 
   const fighter_id = str(formData.get("fighter_id"));
   const opponent_name = str(formData.get("opponent_name"));
   const fight_date = str(formData.get("fight_date"));
   const result = requireOutcome(formData.get("result"));
   if (!fighter_id || !opponent_name || !fight_date) {
-    throw new Error("Fighter, opponent, and date are required.");
+    throw new UserError("Fighter, opponent, and date are required.");
   }
 
   const opponent_fighter_id = idOrNull(formData.get("opponent_fighter_id"));
@@ -113,7 +114,7 @@ export async function updateFightRecord(formData: FormData) {
   const staff = await requireStaff();
   const id = str(formData.get("id"));
   const fighter_id = str(formData.get("fighter_id"));
-  if (!id || !fighter_id) throw new Error("Missing id.");
+  if (!id || !fighter_id) throw new UserError("Missing id.");
 
   const opponent_fighter_id = idOrNull(formData.get("opponent_fighter_id"));
 
@@ -125,7 +126,7 @@ export async function updateFightRecord(formData: FormData) {
     confidenceRaw && (FIGHT_CONFIDENCE as readonly string[]).includes(confidenceRaw)
       ? (confidenceRaw as FightConfidence)
       : "reported";
-  if (!opponent_name || !fight_date) throw new Error("Opponent + date required.");
+  if (!opponent_name || !fight_date) throw new UserError("Opponent + date required.");
 
   const payload = {
     opponent_fighter_id,
@@ -180,23 +181,23 @@ export async function saveFightRecords(input: {
 }) {
   const staff = await requireStaff();
   const { fighterId, upserts, deletes } = input;
-  if (!fighterId) throw new Error("Missing fighter.");
-  if (upserts.length + deletes.length > 500) throw new Error("Too many changes at once.");
+  if (!fighterId) throw new UserError("Missing fighter.");
+  if (upserts.length + deletes.length > 500) throw new UserError("Too many changes at once.");
 
   const rows = upserts.map((r) => {
     const opponent_name = r.opponent_name?.trim();
     if (!opponent_name || !/^\d{4}-\d{2}-\d{2}$/.test(r.fight_date ?? "")) {
-      throw new Error("Every fight needs a date and an opponent.");
+      throw new UserError("Every fight needs a date and an opponent.");
     }
     if (!(FIGHT_OUTCOMES as readonly string[]).includes(r.result)) {
-      throw new Error("Invalid result.");
+      throw new UserError("Invalid result.");
     }
     if (!(FIGHT_CONFIDENCE as readonly string[]).includes(r.confidence)) {
-      throw new Error("Invalid confidence.");
+      throw new UserError("Invalid confidence.");
     }
     const round = r.round_finished ? Number.parseInt(r.round_finished, 10) : null;
     if (round != null && (!Number.isFinite(round) || round < 1 || round > 15)) {
-      throw new Error("Round must be between 1 and 15.");
+      throw new UserError("Round must be between 1 and 15.");
     }
     return {
       id: r.id,
@@ -241,7 +242,7 @@ export async function saveFightRecords(input: {
 export async function saveDeclaredRecord(formData: FormData) {
   await requireStaff();
   const fighter_id = str(formData.get("fighter_id"));
-  if (!fighter_id) throw new Error("Missing fighter.");
+  if (!fighter_id) throw new UserError("Missing fighter.");
 
   const fields = [
     "pro_wins",
@@ -255,7 +256,7 @@ export async function saveDeclaredRecord(formData: FormData) {
   const payload: Record<string, number> = {};
   for (const f of fields) {
     const n = toInt(formData.get(f));
-    if (n == null || n < 0 || n > 999) throw new Error("Record numbers must be 0 or more.");
+    if (n == null || n < 0 || n > 999) throw new UserError("Record numbers must be 0 or more.");
     payload[f] = n;
   }
 

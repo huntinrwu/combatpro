@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/user-error";
 import { useState, useTransition } from "react";
 import { Pencil, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -53,7 +54,7 @@ export function SponsorableItemDialog({ eventId, existing }: Props) {
         form.reset();
         setOpen(false);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Could not save item.");
+        toast.error(errorMessage(err, "Could not save item."));
       }
     });
   }

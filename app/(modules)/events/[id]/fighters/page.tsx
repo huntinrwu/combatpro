@@ -14,8 +14,8 @@ import { AddFightersPanel, type FighterCandidate } from "./_components/add-fight
 import { RemovedList } from "../_components/removed-list";
 import { loadEventDetail } from "../_lib/event-detail";
 import { db } from "@/lib/db/client";
-import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
-import { canEditEvent } from "@/lib/auth/roles";
+import { requireModuleAccess } from "@/lib/auth/session";
+import { canCreateEvents, canEditEvent } from "@/lib/auth/roles";
 import { CLEARANCE_STATUS_META } from "@/lib/ui-config";
 import { fighterProRecord, initials } from "@/lib/text-utils";
 import { ageFromDob } from "@/lib/format-utils";
@@ -107,31 +107,37 @@ export default async function EventFightersPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ sort?: string; sort2?: string }>;
 }) {
-  await requireModuleAccess("events");
+  const session = await requireModuleAccess("events");
   const { id } = await params;
   const sp = await searchParams;
   const supabase = db();
+  // The registry, gyms and sign-ups only feed the editing tools, so people
+  // who could never edit an event don't wait for them.
+  const mayEdit = canCreateEvents(session.approvedRoles, session.isStaff);
+  const nothing = Promise.resolve({ data: [] as unknown[] });
 
-  const [detail, session, rosterRes, { data: registry }, { data: gyms }, signupRes] = await Promise.all([
+  const [detail, rosterRes, { data: registry }, { data: gyms }, signupRes] = await Promise.all([
     loadEventDetail(id),
-    getSessionUser(),
     supabase.from("event_fighters").select(ROSTER_SELECT).eq("event_id", id).order("created_at"),
-    supabase
-      .from("fighters")
-      .select("id, full_name, nickname, primary_sport, weight_class, gym, gym_id, gym_ref:gyms(name)")
-      .order("full_name"),
-    supabase.from("gyms").select("id, name").order("name"),
-    supabase
-      .from("event_registrations")
-      // Every column, so the page still loads before additional_info (0054) exists.
-      .select("*")
-      .eq("event_id", id)
-      .eq("status", "pending")
-      .order("created_at"),
+    mayEdit
+      ? supabase
+          .from("fighters")
+          .select("id, full_name, nickname, primary_sport, weight_class, gym, gym_id, gym_ref:gyms(name)")
+          .order("full_name")
+      : nothing,
+    mayEdit ? supabase.from("gyms").select("id, name").order("name") : nothing,
+    mayEdit
+      ? supabase
+          .from("event_registrations")
+          .select("*")
+          .eq("event_id", id)
+          .eq("status", "pending")
+          .order("created_at")
+      : nothing,
   ]);
   if (!detail) notFound();
   const { event, bouts, fighterMap } = detail;
-  const canEdit = session ? canEditEvent(event, session) : false;
+  const canEdit = canEditEvent(event, session);
 
   if (rosterRes.error) {
     console.error("[event_fighters]", rosterRes.error.code, rosterRes.error.message);
@@ -230,7 +236,7 @@ export default async function EventFightersPage({
     { key: "wins", label: "Wins", value: (s) => s.wins, desc: true },
   ];
   const sort2 = pickSort(sp.sort2, signupSorts);
-  const signups = signupRes.error
+  const signups = "error" in signupRes && signupRes.error
     ? null
     : sort2.apply((signupRes.data ?? []) as SignupRow[]).map((s) => ({
         ...s,

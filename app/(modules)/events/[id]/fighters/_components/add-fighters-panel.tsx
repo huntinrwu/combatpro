@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/user-error";
 import { useMemo, useState, useTransition } from "react";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
@@ -62,7 +63,7 @@ export function AddFightersPanel({
         setSelected(new Set());
         toast.success(count === 1 ? "Fighter added" : `${count} fighters added`);
       } catch (err) {
-        toast.error(err instanceof Error && err.message ? err.message : "Something went wrong.");
+        toast.error(errorMessage(err, "Something went wrong."));
       }
     });
   }

@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -23,7 +24,7 @@ function revalidate(event_id: string) {
 export async function fileAllFightReports(formData: FormData) {
   await requireStaff();
   const event_id = orNull(formData.get("event_id"));
-  if (!event_id) throw new Error("event is required.");
+  if (!event_id) throw new UserError("event is required.");
 
   const supabase = db();
 
@@ -83,9 +84,9 @@ export async function setEventStatus(formData: FormData) {
   await requireStaff();
   const event_id = orNull(formData.get("event_id"));
   const status = orNull(formData.get("status")) as EventStatus | null;
-  if (!event_id || !status) throw new Error("event + status required.");
+  if (!event_id || !status) throw new UserError("event + status required.");
   if (!EVENT_STATUSES.includes(status)) {
-    throw new Error("invalid status");
+    throw new UserError("invalid status");
   }
 
   const supabase = db();
@@ -99,7 +100,7 @@ export async function setEventStatus(formData: FormData) {
       (b) => b.result == null,
     );
     if ((bouts ?? []).length === 0 || undeclared.length > 0) {
-      throw new Error(
+      throw new UserError(
         "All bouts must have a declared result before marking the event complete.",
       );
     }

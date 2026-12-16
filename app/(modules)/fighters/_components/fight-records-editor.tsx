@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/user-error";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Pencil, Plus, Trash2, Undo2 } from "lucide-react";
@@ -118,7 +119,7 @@ export function FightRecordsEditor({
         });
         toast.success("Fight record saved");
       } catch (err) {
-        toast.error(err instanceof Error && err.message ? err.message : "Something went wrong.");
+        toast.error(errorMessage(err, "Something went wrong."));
       }
     });
   }

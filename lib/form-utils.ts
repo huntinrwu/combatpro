@@ -1,3 +1,5 @@
+import { UserError } from "@/lib/user-error";
+
 // Shared FormData coercers used by every server action. Kept here so we
 // don't reinvent them in each file.
 
@@ -36,5 +38,5 @@ export function splitList(raw: FormDataEntryValue | null): string[] {
 
 export function requireCorner(raw: FormDataEntryValue | null): "red" | "blue" {
   if (raw === "red" || raw === "blue") return raw;
-  throw new Error("corner must be red or blue");
+  throw new UserError("corner must be red or blue");
 }

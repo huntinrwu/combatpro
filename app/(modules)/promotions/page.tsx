@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { ChevronRight, CircleAlert, Plus, Search, ShieldCheck, X } from "lucide-react";
 
@@ -192,8 +193,8 @@ export default async function PromotionsListPage({
         </div>
       )}
 
-      <form
-        method="get"
+      <Form
+        action="/promotions"
         className="mb-4 grid gap-2 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-[2fr_1fr_1fr_auto]"
       >
         {view !== VIEWS[0] && <input type="hidden" name="view" value={view} />}
@@ -235,7 +236,7 @@ export default async function PromotionsListPage({
             </Button>
           )}
         </div>
-      </form>
+      </Form>
 
       {error && (
         <div className="mb-6 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
@@ -465,7 +466,7 @@ function GridView({
           >
             {p.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <img loading="lazy" decoding="async"
                 src={p.logo_url}
                 alt={p.name}
                 className="mb-2 h-14 w-14 rounded-lg object-cover"

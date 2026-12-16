@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 
 import { createRulesetFromPdf } from "../actions";
@@ -44,7 +45,7 @@ export default async function NewRulesetPage({
         </p>
       </header>
 
-      <form action={createRulesetFromPdf} className="space-y-6">
+      <ToastedForm action={createRulesetFromPdf} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Identity</CardTitle>
@@ -122,7 +123,7 @@ export default async function NewRulesetPage({
           <Button type="submit">Create &amp; parse</Button>
           <Button variant="ghost" render={<Link href={cancelHref}>Cancel</Link>} />
         </div>
-      </form>
+      </ToastedForm>
     </>
   );
 }

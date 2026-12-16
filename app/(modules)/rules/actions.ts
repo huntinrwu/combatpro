@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -19,13 +20,13 @@ async function pdfBufferFromForm(fd: FormData): Promise<{
 }> {
   const file = fd.get("pdf");
   if (!(file instanceof File) || file.size === 0) {
-    throw new Error("Please choose a PDF file to upload.");
+    throw new UserError("Please choose a PDF file to upload.");
   }
   if (file.size > MAX_PDF_BYTES) {
-    throw new Error(`PDF is too large (${(file.size / 1024 / 1024).toFixed(1)}MB, max 15MB).`);
+    throw new UserError(`PDF is too large (${(file.size / 1024 / 1024).toFixed(1)}MB, max 15MB).`);
   }
   if (file.type && file.type !== "application/pdf") {
-    throw new Error("Only PDF files are accepted.");
+    throw new UserError("Only PDF files are accepted.");
   }
   const buffer = Buffer.from(await file.arrayBuffer());
   return { buffer, size: file.size, filename: file.name || "ruleset.pdf" };
@@ -56,7 +57,7 @@ export async function createRulesetFromPdf(formData: FormData) {
 
   const name = str(formData.get("name"));
   const sport = str(formData.get("sport"));
-  if (!name || !sport) throw new Error("Name and sport are required.");
+  if (!name || !sport) throw new UserError("Name and sport are required.");
 
   const commission_id = idOrNull(formData.get("commission_id"));
   const sanctioning_body_id = idOrNull(formData.get("sanctioning_body_id"));
@@ -98,7 +99,7 @@ export async function createRulesetFromPdf(formData: FormData) {
     })
     .select("id")
     .single<{ id: string }>();
-  if (insertErr || !inserted) throw new Error(insertErr?.message ?? "Failed to create ruleset.");
+  if (insertErr || !inserted) throw new UserError(insertErr?.message ?? "Failed to create ruleset.");
 
   const rulesetId = inserted.id;
   const storagePath = `${rulesetId}/${Date.now()}-${safeSlug(filename)}.pdf`;
@@ -107,7 +108,7 @@ export async function createRulesetFromPdf(formData: FormData) {
     .upload(storagePath, buffer, { contentType: "application/pdf", upsert: false });
   if (uploadErr) {
     await supabase.from("rulesets").delete().eq("id", rulesetId);
-    throw new Error(`Storage upload failed: ${uploadErr.message}`);
+    throw new UserError(`Storage upload failed: ${uploadErr.message}`);
   }
 
   await supabase.from("ruleset_pdf_versions").insert({
@@ -129,7 +130,7 @@ export async function createRulesetFromPdf(formData: FormData) {
 export async function uploadNewPdfVersion(formData: FormData) {
   const staff = await requireStaff();
   const rulesetId = str(formData.get("ruleset_id"));
-  if (!rulesetId) throw new Error("Missing ruleset id.");
+  if (!rulesetId) throw new UserError("Missing ruleset id.");
 
   const { buffer, size, filename } = await pdfBufferFromForm(formData);
 
@@ -139,7 +140,7 @@ export async function uploadNewPdfVersion(formData: FormData) {
     .select("sport")
     .eq("id", rulesetId)
     .maybeSingle<{ sport: string }>();
-  if (!ruleset) throw new Error("Ruleset not found.");
+  if (!ruleset) throw new UserError("Ruleset not found.");
 
   // The storage upload doesn't depend on the (slow) AI extraction, so overlap
   // them. tryExtract never throws.
@@ -150,7 +151,7 @@ export async function uploadNewPdfVersion(formData: FormData) {
       .from(BUCKET)
       .upload(storagePath, buffer, { contentType: "application/pdf", upsert: false }),
   ]);
-  if (uploadErr) throw new Error(`Storage upload failed: ${uploadErr.message}`);
+  if (uploadErr) throw new UserError(`Storage upload failed: ${uploadErr.message}`);
 
   // Demote prior versions
   await supabase
@@ -181,7 +182,7 @@ export async function uploadNewPdfVersion(formData: FormData) {
 export async function deleteRuleset(formData: FormData) {
   await requireStaff();
   const id = str(formData.get("id"));
-  if (!id) throw new Error("Missing id.");
+  if (!id) throw new UserError("Missing id.");
 
   const supabase = db();
 
@@ -208,7 +209,7 @@ export async function assignBoutRuleset(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const bout_id = str(formData.get("bout_id"));
   const event_id = str(formData.get("event_id"));
-  if (!bout_id || !event_id) throw new Error("Missing bout_id / event_id.");
+  if (!bout_id || !event_id) throw new UserError("Missing bout_id / event_id.");
 
   const ruleset_id = idOrNull(formData.get("ruleset_id"));
 

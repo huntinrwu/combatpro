@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Plus, Scale, Search, Star, X } from "lucide-react";
 
@@ -133,8 +134,8 @@ export default async function RulesListPage({
         </div>
       </header>
 
-      <form
-        method="get"
+      <Form
+        action="/rules"
         className="mb-4 grid gap-2 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-[2fr_1fr_1fr_auto]"
       >
         {view !== VIEWS[0] && <input type="hidden" name="view" value={view} />}
@@ -176,7 +177,7 @@ export default async function RulesListPage({
             </Button>
           )}
         </div>
-      </form>
+      </Form>
 
       {error && (
         <div className="mb-6 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">

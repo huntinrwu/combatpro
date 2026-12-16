@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookOpen, ExternalLink } from "lucide-react";
 
-import { loadEventDetail } from "../_lib/event-detail";
+import { loadEvent } from "../_lib/event-detail";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireModuleAccess } from "@/lib/auth/session";
 
@@ -13,7 +13,7 @@ export default async function EventRegulatoryTabPage({
 }) {
   await requireModuleAccess("events");
   const { id } = await params;
-  const detail = await loadEventDetail(id);
+  const detail = await loadEvent(id);
   if (!detail) notFound();
   const { event, commission, sanctioningBody: body } = detail;
 

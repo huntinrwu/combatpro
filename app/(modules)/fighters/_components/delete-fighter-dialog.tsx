@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/user-error";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Trash2 } from "lucide-react";
@@ -45,7 +46,7 @@ export function DeleteFighterDialog({
         toast.success(`${fighterName} deleted`);
         router.push("/fighters");
       } catch (err) {
-        toast.error(err instanceof Error && err.message ? err.message : "Could not delete.");
+        toast.error(errorMessage(err, "Could not delete."));
       }
     });
   }

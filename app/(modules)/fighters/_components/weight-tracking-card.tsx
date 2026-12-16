@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { Trash2 } from "lucide-react";
 
 import {
@@ -71,7 +72,7 @@ export function WeightTrackingCard({
         )}
       </div>
 
-      <form
+      <ToastedForm
         action={logFighterWeight}
         className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-border/60 bg-muted/20 p-3"
       >
@@ -94,7 +95,7 @@ export function WeightTrackingCard({
           <Input id="notes" name="notes" placeholder="optional" />
         </FormField>
         <Button type="submit">Log weight</Button>
-      </form>
+      </ToastedForm>
 
       {log.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-border/70">
@@ -128,7 +129,7 @@ export function WeightTrackingCard({
                   </td>
                   <td className="px-3 py-2 text-right">
                     {isStaff && (
-                      <form action={deleteFighterWeightLog}>
+                      <ToastedForm action={deleteFighterWeightLog}>
                         <input type="hidden" name="id" value={entry.id} />
                         <input type="hidden" name="fighter_id" value={fighterId} />
                         <button
@@ -139,7 +140,7 @@ export function WeightTrackingCard({
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
-                      </form>
+                      </ToastedForm>
                     )}
                   </td>
                 </tr>

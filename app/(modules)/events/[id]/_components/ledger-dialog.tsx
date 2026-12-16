@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/user-error";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Plus } from "lucide-react";
@@ -53,7 +54,7 @@ export function LedgerDialog({ eventId, entryType, vendors }: Props) {
         form.reset();
         setOpen(false);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Something went wrong.");
+        toast.error(errorMessage(err, "Something went wrong."));
       }
     });
   }

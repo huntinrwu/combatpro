@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -64,7 +65,7 @@ export default async function EditFightRecordPage({
         </p>
       </header>
 
-      <form action={updateFightRecord} className="space-y-6">
+      <ToastedForm action={updateFightRecord} className="space-y-6">
         <input type="hidden" name="id" value={record.id} />
         <input type="hidden" name="fighter_id" value={fighter.id} />
 
@@ -247,7 +248,7 @@ export default async function EditFightRecordPage({
             render={<Link href={`/fighters/${fighter.id}`}>Cancel</Link>}
           />
         </div>
-      </form>
+      </ToastedForm>
     </>
   );
 }

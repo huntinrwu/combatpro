@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { requireEventEditor } from "../../(modules)/events/[id]/_lib/require-editor";
@@ -126,7 +127,7 @@ export async function deleteChatMessage(fd: FormData): Promise<void> {
     .delete()
     .eq("id", messageId)
     .eq("stream_id", stream.id);
-  if (error) throw new Error("Couldn't remove that message.");
+  if (error) throw new UserError("Couldn't remove that message.");
 
   revalidatePath(`/live/${eventId}/chat`);
 }
@@ -152,14 +153,14 @@ export async function blockChatSender(fd: FormData): Promise<void> {
   const { error: blockError } = await supabase
     .from("stream_chat_blocks")
     .upsert({ sender: message.sender, created_by: user.id }, { onConflict: "sender" });
-  if (blockError) throw new Error("Couldn't block that person.");
+  if (blockError) throw new UserError("Couldn't block that person.");
 
   const { error } = await supabase
     .from("stream_messages")
     .delete()
     .eq("stream_id", stream.id)
     .eq("sender", message.sender);
-  if (error) throw new Error("They are blocked, but their messages couldn't be removed.");
+  if (error) throw new UserError("They are blocked, but their messages couldn't be removed.");
 
   revalidatePath(`/live/${eventId}/chat`);
 }

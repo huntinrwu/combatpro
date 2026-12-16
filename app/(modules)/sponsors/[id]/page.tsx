@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink, Handshake, Lock } from "lucide-react";
@@ -186,7 +187,7 @@ export default async function SponsorDetailPage({
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-6">
           {isStaff ? (
-            <form action={updateSponsor} className="space-y-6">
+            <ToastedForm action={updateSponsor} className="space-y-6">
               <input type="hidden" name="id" value={sponsor.id} />
               <Card>
                 <CardHeader>
@@ -224,7 +225,7 @@ export default async function SponsorDetailPage({
               <div>
                 <Button type="submit">Save changes</Button>
               </div>
-            </form>
+            </ToastedForm>
           ) : (
             <Card>
               <CardHeader>

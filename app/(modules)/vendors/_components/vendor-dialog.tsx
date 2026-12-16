@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/user-error";
 import { useState, useTransition } from "react";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -35,7 +36,7 @@ export function VendorDialog() {
         form.reset();
         setOpen(false);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Could not add vendor.");
+        toast.error(errorMessage(err, "Could not add vendor."));
       }
     });
   }

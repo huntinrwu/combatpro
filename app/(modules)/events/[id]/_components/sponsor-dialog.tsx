@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/user-error";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { Pencil, Plus } from "lucide-react";
@@ -72,7 +73,7 @@ export function SponsorDialog(props: Props) {
         }
         setOpen(false);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Something went wrong.");
+        toast.error(errorMessage(err, "Something went wrong."));
       }
     });
   }
