@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/user-error";
 import { useState, useTransition } from "react";
 import { Check, Pencil, X } from "lucide-react";
 import { toast } from "sonner";
@@ -31,7 +32,7 @@ export function SponsorTargetEditor({ eventId, itemType, currentTarget }: Props)
         toast.success("Target saved");
         setEditing(false);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Could not save target.");
+        toast.error(errorMessage(err, "Could not save target."));
       }
     });
   }

@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 
 import { createSponsor } from "../actions";
@@ -20,7 +21,7 @@ export default async function NewSponsorPage() {
         </p>
       </header>
 
-      <form action={createSponsor} className="space-y-6">
+      <ToastedForm action={createSponsor} className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Identity</CardTitle>
@@ -62,7 +63,7 @@ export default async function NewSponsorPage() {
           <Button type="submit">Create sponsor</Button>
           <Button variant="ghost" render={<Link href="/sponsors">Cancel</Link>} />
         </div>
-      </form>
+      </ToastedForm>
     </>
   );
 }

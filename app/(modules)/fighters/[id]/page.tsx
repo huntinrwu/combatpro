@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { FileText, HeartPulse, IdCard, Landmark, Pencil, Scale, Trophy } from "lucide-react";
@@ -385,7 +386,7 @@ export default async function FighterDetailPage({
             />
             {session?.isStaff && (
             <div className="border-b border-border/50 py-1.5 last:border-b-0">
-              <form action={assignFighterGym} className="flex items-center gap-2">
+              <ToastedForm action={assignFighterGym} className="flex items-center gap-2">
                 <input type="hidden" name="fighter_id" value={fighter.id} />
                 <NativeSelect name="gym_id" defaultValue={fighter.gym_id ?? "__none__"} className="flex-1">
                   <option value="__none__">— unaffiliated —</option>
@@ -398,7 +399,7 @@ export default async function FighterDetailPage({
                 <Button type="submit" size="sm" variant="secondary">
                   Save
                 </Button>
-              </form>
+              </ToastedForm>
             </div>
             )}
             <DetailRow label="Current weight class" value={fighter.weight_class} />
@@ -652,7 +653,7 @@ export default async function FighterDetailPage({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <form action={updateFighterLicenses} className="space-y-2">
+          <ToastedForm action={updateFighterLicenses} className="space-y-2">
             <input type="hidden" name="fighter_id" value={fighter.id} />
             <Textarea
               name="licenses"
@@ -671,7 +672,7 @@ export default async function FighterDetailPage({
                 </Button>
               )}
             </div>
-          </form>
+          </ToastedForm>
         </CardContent>
       </Card>
 

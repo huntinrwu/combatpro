@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -177,7 +178,7 @@ async function reverseAppliedRecords(bout_id: string) {
       >
     >();
   if (readErr) dbErr(readErr);
-  if (!current) throw new Error("bout not found");
+  if (!current) throw new UserError("bout not found");
 
   if (current.records_applied && current.result) {
     const oldDeltas = computeRecordDeltas(
@@ -217,10 +218,10 @@ export async function declareBoutResult(formData: FormData) {
     (formData.get("bout_class")?.toString() as BoutClass | undefined) ?? "pro";
 
   if (!bout_id || !event_id || !result || !method) {
-    throw new Error("bout, result, and method are required.");
+    throw new UserError("bout, result, and method are required.");
   }
   if (method === "exhibition" && result !== "exhibition") {
-    throw new Error('"Exhibition" is only for a bout with no winner.');
+    throw new UserError('"Exhibition" is only for a bout with no winner.');
   }
 
   const supabase = db();
@@ -264,7 +265,7 @@ export async function clearBoutResult(formData: FormData) {
   const bout_id = formData.get("bout_id")?.toString();
   const event_id = formData.get("event_id")?.toString();
 
-  if (!bout_id || !event_id) throw new Error("bout is required.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
 
   const supabase = db();
 

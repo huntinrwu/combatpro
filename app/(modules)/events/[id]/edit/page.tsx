@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { updateEvent } from "../../actions";
 import { EventForm } from "../../_components/event-form";
 import { loadEventFormOptions, loadPromoterAccounts } from "../../_lib/event-form-options";
-import { loadEventDetail } from "../_lib/event-detail";
+import { loadEvent } from "../_lib/event-detail";
 import { EventPostersCard } from "../_components/event-posters-card";
 import { requireModuleAccess, requireUser } from "@/lib/auth/session";
 import { canEditEvent } from "@/lib/auth/roles";
@@ -18,7 +18,7 @@ export default async function EditEventPage({
   const { id } = await params;
 
   const [detail, { commissions, bodies, promotions }, owners] = await Promise.all([
-    loadEventDetail(id),
+    loadEvent(id),
     loadEventFormOptions(),
     user.isStaff ? loadPromoterAccounts() : undefined,
   ]);

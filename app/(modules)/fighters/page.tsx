@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 
@@ -165,7 +166,7 @@ export default async function FightersListPage({
       )}
 
       {all.length > 0 && (
-        <form className="mb-6 flex flex-wrap items-end gap-2" action="/fighters">
+        <Form className="mb-6 flex flex-wrap items-end gap-2" action="/fighters">
           {view !== VIEWS[0] && <input type="hidden" name="view" value={view} />}
           {sort.param && <input type="hidden" name="sort" value={sort.param} />}
           <label className="min-w-48 flex-1 text-xs text-muted-foreground">
@@ -244,7 +245,7 @@ export default async function FightersListPage({
           <span className="ml-auto text-xs text-muted-foreground">
             {filtered ? `${list.length} of ${all.length}` : `${all.length} fighters`}
           </span>
-        </form>
+        </Form>
       )}
 
       {all.length > 0 && list.length === 0 && (
@@ -570,7 +571,7 @@ function GalleryView({ fighters }: { fighters: FighterRow[] }) {
         >
           {f.photo_url ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img
+            <img loading="lazy" decoding="async"
               src={f.photo_url}
               alt={f.full_name}
               className="h-full w-full object-cover transition-transform group-hover:scale-105"

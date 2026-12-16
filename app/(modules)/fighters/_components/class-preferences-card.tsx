@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { X } from "lucide-react";
 
 import { setFighterClassPreference } from "../weight-actions";
@@ -58,7 +59,7 @@ export function ClassPreferencesCard({
                   )}
                 </div>
                 {isStaff && (
-                  <form action={setFighterClassPreference}>
+                  <ToastedForm action={setFighterClassPreference}>
                     <input type="hidden" name="fighter_id" value={fighterId} />
                     <input type="hidden" name="sport" value={sport} />
                     <input type="hidden" name="class_name" value="" />
@@ -70,7 +71,7 @@ export function ClassPreferencesCard({
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
-                  </form>
+                  </ToastedForm>
                 )}
               </li>
             );
@@ -79,7 +80,7 @@ export function ClassPreferencesCard({
       )}
 
       {isStaff && unassignedSports.length > 0 && (
-        <form
+        <ToastedForm
           action={setFighterClassPreference}
           className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-border/60 bg-muted/20 p-3"
         >
@@ -106,7 +107,7 @@ export function ClassPreferencesCard({
             <WeightClassSelect name="class_name" includeBlank={false} required />
           </div>
           <Button type="submit">Add</Button>
-        </form>
+        </ToastedForm>
       )}
     </div>
   );

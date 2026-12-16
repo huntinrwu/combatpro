@@ -3,7 +3,7 @@ import { Download, FileText, ImageIcon, Megaphone, Trash2, Upload } from "lucide
 
 import { deleteEventFile } from "./actions";
 import { FileUploader } from "./_components/file-uploader";
-import { loadEventDetail } from "../_lib/event-detail";
+import { loadEvent } from "../_lib/event-detail";
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { canEditEvent } from "@/lib/auth/roles";
@@ -36,7 +36,7 @@ export default async function EventFilesPage({
   const sp = await searchParams;
   const supabase = db();
   const [detail, session, filesRes] = await Promise.all([
-    loadEventDetail(id),
+    loadEvent(id),
     getSessionUser(),
     supabase
       .from("event_files")
@@ -222,7 +222,7 @@ export default async function EventFilesPage({
 
 function DeleteButton({ eventId, file }: { eventId: string; file: EventFile }) {
   return (
-    <ToastedForm action={deleteEventFile} successMessage="File deleted">
+    <ToastedForm action={deleteEventFile} confirm="Delete this file? This can&apos;t be undone." successMessage="File deleted">
       <input type="hidden" name="event_id" value={eventId} />
       <input type="hidden" name="file_id" value={file.id} />
       <button
@@ -256,7 +256,7 @@ function ImageGrid({
             {f.url ? (
               // Signed URLs change on every load, so next/image caching doesn't apply.
               // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <img decoding="async"
                 src={f.url}
                 alt={f.filename}
                 loading="lazy"

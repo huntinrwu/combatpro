@@ -1,3 +1,4 @@
+import { UserError } from "@/lib/user-error";
 import { db, dbErr } from "@/lib/db/client";
 
 // The shared person record behind a fighter or official, creating it if the
@@ -18,7 +19,7 @@ export async function personIdFor(
       contact_email: string | null;
       contact_phone: string | null;
     }>();
-  if (!row) throw new Error("That profile no longer exists.");
+  if (!row) throw new UserError("That profile no longer exists.");
   if (row.person_id) return row.person_id;
 
   // Emails are unique across people: reuse the person who already has it.

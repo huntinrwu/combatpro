@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { ExternalLink, Handshake, Lock, Plus } from "lucide-react";
 
@@ -255,7 +256,7 @@ function ListView({ sponsors, summary }: { sponsors: SponsorRow[]; summary: Map<
                   )}
                 </td>
                 <td className="px-3 py-2 text-right">
-                  <form action={deleteSponsor}>
+                  <ToastedForm action={deleteSponsor} confirm="Delete this sponsor? This can&apos;t be undone.">
                     <input type="hidden" name="id" value={s.id} />
                     <Button
                       type="submit"
@@ -265,7 +266,7 @@ function ListView({ sponsors, summary }: { sponsors: SponsorRow[]; summary: Map<
                     >
                       Delete
                     </Button>
-                  </form>
+                  </ToastedForm>
                 </td>
               </tr>
             );
@@ -288,7 +289,7 @@ function CardView({ sponsors, summary }: { sponsors: SponsorRow[]; summary: Map<
             <div className="flex items-start gap-3">
               {s.logo_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img
+                <img loading="lazy" decoding="async"
                   src={s.logo_url}
                   alt={s.name}
                   className="h-12 w-12 rounded-md object-cover"
@@ -354,7 +355,7 @@ function GridView({ sponsors, summary }: { sponsors: SponsorRow[]; summary: Map<
           >
             {s.logo_url ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <img loading="lazy" decoding="async"
                 src={s.logo_url}
                 alt={s.name}
                 className="mb-2 h-14 w-14 rounded-lg object-cover"

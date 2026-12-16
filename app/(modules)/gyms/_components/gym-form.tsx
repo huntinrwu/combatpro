@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,7 @@ export function GymForm({
   hiddenFields?: Record<string, string>;
 }) {
   return (
-    <form action={action} className="space-y-6">
+    <ToastedForm action={action} className="space-y-6">
       {hiddenFields &&
         Object.entries(hiddenFields).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
@@ -99,6 +100,6 @@ export function GymForm({
         <Button type="submit">{submitLabel}</Button>
         <Button variant="ghost" render={<Link href={cancelHref}>Cancel</Link>} />
       </div>
-    </form>
+    </ToastedForm>
   );
 }

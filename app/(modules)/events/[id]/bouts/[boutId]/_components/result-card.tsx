@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { Handshake, RotateCcw, Trophy } from "lucide-react";
 
 import { clearBoutResult, declareBoutResult } from "../actions";
@@ -75,14 +76,14 @@ export function ResultCard({
               )}
               {bout.time_finished && <> at {bout.time_finished}</>}
             </div>
-            <form action={clearBoutResult} className="mt-3">
+            <ToastedForm action={clearBoutResult} confirm="Clear this result? The fighters&apos; records are rolled back." className="mt-3">
               <input type="hidden" name="bout_id" value={bout.id} />
               <input type="hidden" name="event_id" value={eventId} />
               <Button size="sm" variant="ghost" type="submit">
                 <RotateCcw className="h-3.5 w-3.5" />
                 Clear result
               </Button>
-            </form>
+            </ToastedForm>
           </div>
         )}
 
@@ -95,7 +96,7 @@ export function ResultCard({
                 experience, with no win or loss on either record.
               </div>
             </div>
-            <form action={declareBoutResult}>
+            <ToastedForm action={declareBoutResult}>
               <input type="hidden" name="bout_id" value={bout.id} />
               <input type="hidden" name="event_id" value={eventId} />
               <input type="hidden" name="result" value="exhibition" />
@@ -104,7 +105,7 @@ export function ResultCard({
                 <Handshake className="h-3.5 w-3.5" />
                 Fought, no winner
               </Button>
-            </form>
+            </ToastedForm>
           </div>
         )}
 
@@ -123,7 +124,7 @@ export function ResultCard({
                 </span>
               </div>
             </div>
-            <form action={declareBoutResult}>
+            <ToastedForm action={declareBoutResult}>
               <input type="hidden" name="bout_id" value={bout.id} />
               <input type="hidden" name="event_id" value={eventId} />
               <input type="hidden" name="result" value={suggestion.outcome} />
@@ -134,11 +135,11 @@ export function ResultCard({
                 <Trophy className="h-3.5 w-3.5" />
                 Apply
               </Button>
-            </form>
+            </ToastedForm>
           </div>
         )}
 
-        <form action={declareBoutResult} className="grid gap-4 sm:grid-cols-2">
+        <ToastedForm action={declareBoutResult} className="grid gap-4 sm:grid-cols-2">
           <input type="hidden" name="bout_id" value={bout.id} />
           <input type="hidden" name="event_id" value={eventId} />
 
@@ -235,7 +236,7 @@ export function ResultCard({
           <div className="sm:col-span-2">
             <Button type="submit">{isDeclared ? "Update result" : "Declare result"}</Button>
           </div>
-        </form>
+        </ToastedForm>
       </CardContent>
     </Card>
   );

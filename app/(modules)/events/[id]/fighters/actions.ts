@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -26,14 +27,14 @@ import {
 
 function parseStatus(raw: FormDataEntryValue | null): EventFighterStatus {
   const status = EVENT_FIGHTER_STATUSES.find((s) => s === raw);
-  if (!status) throw new Error("Invalid status.");
+  if (!status) throw new UserError("Invalid status.");
   return status;
 }
 
 function parseTargetWeight(raw: FormDataEntryValue | null): number | null {
   const n = toNum(raw);
   if (n == null) return null;
-  if (n < 60 || n > 500) throw new Error("Target weight must be between 60 and 500 lbs.");
+  if (n < 60 || n > 500) throw new UserError("Target weight must be between 60 and 500 lbs.");
   return n;
 }
 
@@ -58,13 +59,13 @@ function done(eventId: string) {
 // is set for this event, not copied from the last one.
 export async function addEventFighters(formData: FormData) {
   const event_id = orNull(formData.get("event_id"));
-  if (!event_id) throw new Error("Missing event.");
+  if (!event_id) throw new UserError("Missing event.");
   const { user, event } = await requireEventEditor(event_id);
 
   const fighterIds = [
     ...new Set(formData.getAll("fighter_id").map((v) => v.toString()).filter(Boolean)),
   ];
-  if (fighterIds.length === 0) throw new Error("Pick at least one fighter.");
+  if (fighterIds.length === 0) throw new UserError("Pick at least one fighter.");
   const status = parseStatus(formData.get("status") ?? "confirmed");
 
   const supabase = db();
@@ -85,7 +86,7 @@ export async function addEventFighters(formData: FormData) {
     competing_as: competingAsFor(event, f),
     added_by: user.id,
   }));
-  if (rows.length === 0) throw new Error("Those fighters no longer exist.");
+  if (rows.length === 0) throw new UserError("Those fighters no longer exist.");
 
   const { error } = await supabase
     .from("event_fighters")
@@ -98,12 +99,12 @@ export async function addEventFighters(formData: FormData) {
 // one step. The rest of the profile is filled in from the fighter page.
 export async function createAndAddFighter(formData: FormData) {
   const event_id = orNull(formData.get("event_id"));
-  if (!event_id) throw new Error("Missing event.");
+  if (!event_id) throw new UserError("Missing event.");
   const { user, event } = await requireEventEditor(event_id);
 
   const full_name = orNull(formData.get("full_name"));
   const primary_sport = SPORTS.find((s) => s === formData.get("primary_sport"));
-  if (!full_name || !primary_sport) throw new Error("Name and sport are required.");
+  if (!full_name || !primary_sport) throw new UserError("Name and sport are required.");
 
   const target_weight_lbs = parseTargetWeight(formData.get("target_weight_lbs"));
   const weight_class =
@@ -143,7 +144,7 @@ export async function createAndAddFighter(formData: FormData) {
 export async function updateEventFighter(formData: FormData) {
   const event_id = orNull(formData.get("event_id"));
   const entry_id = orNull(formData.get("entry_id"));
-  if (!event_id || !entry_id) throw new Error("Missing fields.");
+  if (!event_id || !entry_id) throw new UserError("Missing fields.");
   const { event } = await requireEventEditor(event_id);
 
   const target_weight_lbs = parseTargetWeight(formData.get("target_weight_lbs"));
@@ -186,7 +187,7 @@ export async function saveFighterNotes(
   entryId: string,
   notes: { eventNote: string; fighterNote?: string },
 ) {
-  if (!eventId || !entryId) throw new Error("Missing fields.");
+  if (!eventId || !entryId) throw new UserError("Missing fields.");
   await requireEventEditor(eventId);
   const clean = (v: string) => v.trim().slice(0, 1000) || null;
 
@@ -199,7 +200,7 @@ export async function saveFighterNotes(
     .select("fighter_id")
     .maybeSingle<{ fighter_id: string }>();
   if (error) dbErr(error);
-  if (!entry) throw new Error("That fighter is no longer on this event.");
+  if (!entry) throw new UserError("That fighter is no longer on this event.");
 
   if (typeof notes.fighterNote === "string") {
     const { error: fighterErr } = await supabase
@@ -217,7 +218,7 @@ export async function saveFighterNotes(
 export async function removeEventFighter(formData: FormData) {
   const event_id = orNull(formData.get("event_id"));
   const entry_id = orNull(formData.get("entry_id"));
-  if (!event_id || !entry_id) throw new Error("Missing fields.");
+  if (!event_id || !entry_id) throw new UserError("Missing fields.");
   await requireEventEditor(event_id);
 
   const supabase = db();
@@ -238,7 +239,7 @@ export async function removeEventFighter(formData: FormData) {
     )
     .limit(1);
   if (onCard && onCard.length > 0) {
-    throw new Error("This fighter is on a bout. Mark them withdrawn, or change the bout first.");
+    throw new UserError("This fighter is on a bout. Mark them withdrawn, or change the bout first.");
   }
 
   const { error } = await supabase
@@ -255,16 +256,16 @@ export async function removeEventFighter(formData: FormData) {
 // Per-event matchmaking rules.
 export async function saveMatchmakingSettings(formData: FormData) {
   const event_id = orNull(formData.get("event_id"));
-  if (!event_id) throw new Error("Missing event.");
+  if (!event_id) throw new UserError("Missing event.");
   await requireEventEditor(event_id);
 
   const maxWeightGapLbs = toNum(formData.get("maxWeightGapLbs"));
   const maxFightGap = toNum(formData.get("maxFightGap"));
   if (maxWeightGapLbs == null || maxWeightGapLbs < 0 || maxWeightGapLbs > 100) {
-    throw new Error("Weight gap must be between 0 and 100 lbs.");
+    throw new UserError("Weight gap must be between 0 and 100 lbs.");
   }
   if (maxFightGap == null || maxFightGap < 0 || maxFightGap > 200) {
-    throw new Error("Experience gap must be between 0 and 200 fights.");
+    throw new UserError("Experience gap must be between 0 and 200 fights.");
   }
 
   const settings: MatchmakingSettings = parseMatchmaking({
@@ -298,10 +299,10 @@ async function writeMatchmaking(eventId: string, patch: Record<string, unknown>)
 
 // Save the matchmaking board. Its pairings appear on the public lineup page.
 export async function saveMatchBoard(eventId: string, board: unknown) {
-  if (!eventId) throw new Error("Missing event.");
+  if (!eventId) throw new UserError("Missing event.");
   await requireEventEditor(eventId);
   const parsed = parseBoard(board);
-  if (!parsed) throw new Error("Invalid board.");
+  if (!parsed) throw new UserError("Invalid board.");
   await writeMatchmaking(eventId, { board: parsed });
 }
 
@@ -312,7 +313,7 @@ export async function saveMatchBoard(eventId: string, board: unknown) {
 export async function acceptRegistration(formData: FormData) {
   const event_id = orNull(formData.get("event_id"));
   const registration_id = orNull(formData.get("registration_id"));
-  if (!event_id || !registration_id) throw new Error("Missing fields.");
+  if (!event_id || !registration_id) throw new UserError("Missing fields.");
   const { user, event } = await requireEventEditor(event_id);
 
   const supabase = db();
@@ -339,7 +340,7 @@ export async function acceptRegistration(formData: FormData) {
         | "additional_info"
       >
     >();
-  if (!reg) throw new Error("That sign-up no longer exists.");
+  if (!reg) throw new UserError("That sign-up no longer exists.");
   if (reg.status !== "pending") return;
 
   let fighter_id = orNull(formData.get("fighter_id"));
@@ -350,7 +351,7 @@ export async function acceptRegistration(formData: FormData) {
       .select("pro_wins, pro_losses, pro_draws, am_wins, am_losses, am_draws")
       .eq("id", fighter_id)
       .maybeSingle<Parameters<typeof defaultCompetingAs>[0]>();
-    if (!fighter) throw new Error("That fighter no longer exists.");
+    if (!fighter) throw new UserError("That fighter no longer exists.");
     competing_as = competingAsFor(event, fighter);
   } else {
     competing_as = event.event_type === "pro_card" ? "pro" : "amateur";
@@ -432,7 +433,7 @@ export async function acceptRegistration(formData: FormData) {
 export async function dismissRegistration(formData: FormData) {
   const event_id = orNull(formData.get("event_id"));
   const registration_id = orNull(formData.get("registration_id"));
-  if (!event_id || !registration_id) throw new Error("Missing fields.");
+  if (!event_id || !registration_id) throw new UserError("Missing fields.");
   await requireEventEditor(event_id);
 
   const { error } = await db()
@@ -447,7 +448,7 @@ export async function dismissRegistration(formData: FormData) {
 // Open or close the public "Register for event" button for this event.
 export async function setRegistrationOpen(formData: FormData) {
   const event_id = orNull(formData.get("event_id"));
-  if (!event_id) throw new Error("Missing event.");
+  if (!event_id) throw new UserError("Missing event.");
   await requireEventEditor(event_id);
 
   const { error } = await db()
@@ -465,20 +466,20 @@ export async function setRegistrationOpen(formData: FormData) {
 async function writeWeighIn(formData: FormData, clear: boolean) {
   const event_id = orNull(formData.get("event_id"));
   const fighter_id = orNull(formData.get("fighter_id"));
-  if (!event_id || !fighter_id) throw new Error("Missing fields.");
+  if (!event_id || !fighter_id) throw new UserError("Missing fields.");
   await requireEventEditor(event_id);
 
   const lbs = clear ? null : toNum(formData.get("weigh_in_lbs"));
   if (!clear) {
-    if (lbs == null) throw new Error("Weight is required.");
-    if (lbs <= 0 || lbs > 600) throw new Error("Weight looks wrong.");
+    if (lbs == null) throw new UserError("Weight is required.");
+    if (lbs <= 0 || lbs > 600) throw new UserError("Weight looks wrong.");
   }
   const saved = await setRosterWeighIn(event_id, fighter_id, {
     weigh_in_lbs: lbs,
     weigh_in_at: clear ? null : new Date().toISOString(),
     weigh_in_notes: clear ? null : orNull(formData.get("weigh_in_notes")),
   });
-  if (!saved) throw new Error("That fighter is no longer on this event.");
+  if (!saved) throw new UserError("That fighter is no longer on this event.");
   revalidatePath(`/events/${event_id}`, "layout");
 }
 

@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { Radio, SkipForward, Tv, Zap } from "lucide-react";
 
@@ -35,31 +36,31 @@ export function BoutActionBar({
       />
       {isLive ? (
         <>
-          <form action={advanceToNextBout} className="contents">
+          <ToastedForm action={advanceToNextBout} className="contents">
             <input type="hidden" name="event_id" value={eventId} />
             <input type="hidden" name="current_bout_id" value={bout.id} />
             <Button type="submit" variant="outline">
               <SkipForward className="h-4 w-4" />
               End &amp; advance to next
             </Button>
-          </form>
-          <form action={clearCurrentBout} className="contents">
+          </ToastedForm>
+          <ToastedForm action={clearCurrentBout} className="contents">
             <input type="hidden" name="event_id" value={eventId} />
             <Button type="submit" variant="ghost" size="sm">
               Clear live
             </Button>
-          </form>
+          </ToastedForm>
         </>
       ) : (
         !isDone && (
-          <form action={setCurrentBout} className="contents">
+          <ToastedForm action={setCurrentBout} className="contents">
             <input type="hidden" name="event_id" value={eventId} />
             <input type="hidden" name="bout_id" value={bout.id} />
             <Button type="submit" variant="outline">
               <Zap className="h-4 w-4" />
               Mark as live
             </Button>
-          </form>
+          </ToastedForm>
         )
       )}
       {!scored ? null : judges.length > 0 ? (

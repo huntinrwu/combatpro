@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -21,7 +22,7 @@ export async function submitSanctioningBody(formData: FormData) {
   const notes = str(formData.get("notes"));
 
   if (!name || !abbreviation || !scope || sports.length === 0) {
-    throw new Error("Name, abbreviation, scope, and at least one sport are required.");
+    throw new UserError("Name, abbreviation, scope, and at least one sport are required.");
   }
 
   const { error } = await db()
@@ -53,7 +54,7 @@ function commissionPayload(formData: FormData) {
   const abbreviation = str(formData.get("abbreviation"));
   const jurisdiction = str(formData.get("jurisdiction"));
   if (!name || !abbreviation || !jurisdiction) {
-    throw new Error("Name, abbreviation, and jurisdiction are required.");
+    throw new UserError("Name, abbreviation, and jurisdiction are required.");
   }
   return {
     name,
@@ -82,7 +83,7 @@ export async function createCommission(formData: FormData) {
 export async function updateCommission(formData: FormData) {
   await requireStaff();
   const id = str(formData.get("id"));
-  if (!id) throw new Error("Missing commission id.");
+  if (!id) throw new UserError("Missing commission id.");
   const { error } = await db()
     .from("commissions")
     .update(commissionPayload(formData))
@@ -101,7 +102,7 @@ function bodyPayload(formData: FormData) {
   const scope = str(formData.get("scope"));
   const sports = splitList(formData.get("sports"));
   if (!name || !abbreviation || !scope || sports.length === 0) {
-    throw new Error("Name, abbreviation, scope, and at least one sport are required.");
+    throw new UserError("Name, abbreviation, scope, and at least one sport are required.");
   }
   return {
     name,
@@ -119,7 +120,7 @@ function bodyPayload(formData: FormData) {
 export async function updateSanctioningBody(formData: FormData) {
   await requireStaff();
   const id = str(formData.get("id"));
-  if (!id) throw new Error("Missing sanctioning body id.");
+  if (!id) throw new UserError("Missing sanctioning body id.");
   const { error } = await db()
     .from("sanctioning_bodies")
     .update(bodyPayload(formData))

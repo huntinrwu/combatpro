@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { createClient as createPlainClient } from "@supabase/supabase-js";
@@ -19,7 +20,7 @@ import { feetInToCm, inToCm } from "@/lib/units";
 async function requirePersonId(): Promise<{ userId: string; personId: string }> {
   const user = await requireUser();
   if (!user.personId) {
-    throw new Error("Your account isn't linked to a person yet. Contact staff.");
+    throw new UserError("Your account isn't linked to a person yet. Contact staff.");
   }
   return { userId: user.id, personId: user.personId };
 }
@@ -29,7 +30,7 @@ export async function updateMyPerson(fd: FormData) {
   const admin = createAdminClient();
 
   const full_name = orNull(fd.get("full_name"));
-  if (!full_name) throw new Error("Full name is required.");
+  if (!full_name) throw new UserError("Full name is required.");
 
   const payload = {
     full_name,
@@ -70,7 +71,7 @@ export async function updateMyFighter(fd: FormData) {
     .select("id")
     .eq("person_id", personId)
     .maybeSingle<{ id: string }>();
-  if (!fighter) throw new Error("No fighter record linked to your account.");
+  if (!fighter) throw new UserError("No fighter record linked to your account.");
 
   const heightCm = feetInToCm(toNum(fd.get("height_ft")), toNum(fd.get("height_in")));
   const reachCm = inToCm(toNum(fd.get("reach_in")));
@@ -120,7 +121,7 @@ export async function updateMyOfficial(fd: FormData) {
     .select("id")
     .eq("person_id", personId)
     .maybeSingle<{ id: string }>();
-  if (!official) throw new Error("No official record linked to your account.");
+  if (!official) throw new UserError("No official record linked to your account.");
 
   const payload = {
     is_active: fd.get("is_active") === "on",

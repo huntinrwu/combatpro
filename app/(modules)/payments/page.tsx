@@ -54,14 +54,25 @@ export default async function PaymentsPage({
         // keyed by event, so anything outside this list is never shown or summed.
         return moneyEvents ? q.in("id", moneyEvents) : q;
       })(),
-      supabase.from("bouts").select("id, event_id"),
+      (() => {
+        const q = supabase.from("bouts").select("id, event_id");
+        return moneyEvents ? q.in("event_id", moneyEvents) : q;
+      })(),
       // Only the columns purseBreakdown / computeEventPnL read.
-      supabase
-        .from("bout_purses")
-        .select(
-          "bout_id, gross_purse, manager_pct, sanctioning_fee, tax_withholding, other_deductions, paid_at",
-        ),
-      supabase.from("event_ledger").select("event_id, entry_type, amount"),
+      (() => {
+        const cols =
+          "bout_id, gross_purse, manager_pct, sanctioning_fee, tax_withholding, other_deductions, paid_at";
+        return moneyEvents
+          ? supabase
+              .from("bout_purses")
+              .select(`${cols}, bouts!inner(event_id)`)
+              .in("bouts.event_id", moneyEvents)
+          : supabase.from("bout_purses").select(cols);
+      })(),
+      (() => {
+        const q = supabase.from("event_ledger").select("event_id, entry_type, amount");
+        return moneyEvents ? q.in("event_id", moneyEvents) : q;
+      })(),
     ]);
 
   // bout_id → event_id, and event_id → bout count (corners = bouts × 2)

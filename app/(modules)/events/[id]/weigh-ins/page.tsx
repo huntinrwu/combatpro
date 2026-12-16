@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, Scale } from "lucide-react";
@@ -230,7 +231,7 @@ export default async function WeighInsPage({
                     {r.limit ?? "—"}
                   </td>
                   <td className="px-3 py-2 align-top">
-                    <form
+                    <ToastedForm
                       action={recordRosterWeighIn}
                       className="flex flex-wrap items-center gap-1.5 print:hidden"
                     >
@@ -262,7 +263,7 @@ export default async function WeighInsPage({
                       >
                         {r.actual != null ? "Update" : "Record"}
                       </Button>
-                    </form>
+                    </ToastedForm>
                     <span className="hidden font-mono text-xs print:inline">
                       {r.actual != null ? `${r.actual} lbs` : "________"}
                     </span>
@@ -284,7 +285,7 @@ export default async function WeighInsPage({
                   <td className="px-3 py-2 align-top text-xs text-muted-foreground print:hidden">
                     {r.at ? fmtTime(r.at) : "—"}
                     {r.actual != null && (
-                      <form action={clearRosterWeighIn} className="mt-0.5">
+                      <ToastedForm action={clearRosterWeighIn} className="mt-0.5">
                         <input type="hidden" name="event_id" value={event.id} />
                         <input type="hidden" name="fighter_id" value={r.fighterId} />
                         <Button
@@ -295,7 +296,7 @@ export default async function WeighInsPage({
                         >
                           clear
                         </Button>
-                      </form>
+                      </ToastedForm>
                     )}
                   </td>
                 </tr>

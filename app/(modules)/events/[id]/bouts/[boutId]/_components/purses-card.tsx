@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { BadgeCheck, DollarSign, RotateCcw } from "lucide-react";
 
 import { markPursePaid, unmarkPursePaid, upsertPurse } from "../purse-actions";
@@ -88,7 +89,7 @@ function PurseColumn({
         )}
       </header>
 
-      <form
+      <ToastedForm
         action={upsertPurse}
         className="grid gap-2 grid-cols-2"
       >
@@ -174,7 +175,7 @@ function PurseColumn({
             Save purse
           </Button>
         </div>
-      </form>
+      </ToastedForm>
 
       <div className="rounded-md bg-muted/40 p-3 text-sm">
         <div className="grid grid-cols-2 gap-y-0.5">
@@ -215,7 +216,7 @@ function PurseColumn({
           {purse!.payment_reference && (
             <div className="text-muted-foreground">Ref: {purse!.payment_reference}</div>
           )}
-          <form action={unmarkPursePaid}>
+          <ToastedForm action={unmarkPursePaid}>
             <input type="hidden" name="bout_id" value={boutId} />
             <input type="hidden" name="event_id" value={eventId} />
             <input type="hidden" name="corner" value={corner} />
@@ -223,10 +224,10 @@ function PurseColumn({
               <RotateCcw className="h-3 w-3" />
               Unmark paid
             </Button>
-          </form>
+          </ToastedForm>
         </div>
       ) : (
-        <form
+        <ToastedForm
           action={markPursePaid}
           className="grid gap-2 border-t border-border/60 pt-3 sm:grid-cols-[1fr_1fr_auto]"
         >
@@ -239,7 +240,7 @@ function PurseColumn({
             <BadgeCheck className="h-3.5 w-3.5" />
             Mark paid
           </Button>
-        </form>
+        </ToastedForm>
       )}
     </div>
   );

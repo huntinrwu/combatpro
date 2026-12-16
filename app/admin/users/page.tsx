@@ -1,3 +1,4 @@
+import Form from "next/form";
 import { UserPlus, X } from "lucide-react";
 
 import { addAssignment, removeAssignment, updateUserAccess } from "./actions";
@@ -133,10 +134,10 @@ export default async function AdminUsersPage({
           </CardAction>
         </CardHeader>
         <CardContent>
-          <form method="get" className="mb-3">
+          <Form action="/admin/users" className="mb-3">
             <Input type="search" name="q" placeholder="Search by name or email" defaultValue={sp.q ?? ""} />
             {sort.param && <input type="hidden" name="sort" value={sort.param} />}
-          </form>
+          </Form>
           {rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">No users found.</p>
           ) : (

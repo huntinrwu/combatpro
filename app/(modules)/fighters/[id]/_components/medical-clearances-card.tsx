@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { AlertCircle, CheckCircle2, Clock, HeartPulse, Trash2 } from "lucide-react";
 
 import { addMedicalRecord, deleteMedicalRecord } from "../medical-actions";
@@ -92,7 +93,7 @@ export function MedicalClearancesCard({
                 <span className="group-open:hidden">+ Add a record</span>
                 <span className="hidden group-open:inline">Cancel</span>
               </summary>
-              <form
+              <ToastedForm
                 action={addMedicalRecord}
                 className="mt-2 grid gap-2 sm:grid-cols-[1fr_1fr_1fr_1fr_auto]"
               >
@@ -119,7 +120,7 @@ export function MedicalClearancesCard({
                     Add
                   </Button>
                 </div>
-              </form>
+              </ToastedForm>
             </details>
 
             {history.length > 1 && (
@@ -135,13 +136,13 @@ export function MedicalClearancesCard({
                         {h.expires_on && <> · expires {fmtDate(h.expires_on)}</>}
                         {h.issuing_physician && <> · {h.issuing_physician}</>}
                       </span>
-                      <form action={deleteMedicalRecord}>
+                      <ToastedForm action={deleteMedicalRecord}>
                         <input type="hidden" name="id" value={h.id} />
                         <input type="hidden" name="fighter_id" value={fighterId} />
                         <Button type="submit" size="icon-sm" variant="ghost" aria-label="Delete">
                           <Trash2 className="h-3 w-3" />
                         </Button>
-                      </form>
+                      </ToastedForm>
                     </li>
                   ))}
                 </ul>

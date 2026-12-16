@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { BookOpenText } from "lucide-react";
 
@@ -39,7 +40,7 @@ export function RulesetCard({
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <form action={assignBoutRuleset} className="flex flex-wrap items-center gap-2">
+        <ToastedForm action={assignBoutRuleset} className="flex flex-wrap items-center gap-2">
           <input type="hidden" name="bout_id" value={boutId} />
           <input type="hidden" name="event_id" value={eventId} />
           <NativeSelect
@@ -63,7 +64,7 @@ export function RulesetCard({
               Create one
             </Link>
           )}
-        </form>
+        </ToastedForm>
         {currentRuleset && (
           <p className="mt-2 text-xs text-muted-foreground">
             Ruleset details render on the bout agreement PDF.

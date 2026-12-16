@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { Check, X } from "lucide-react";
 
 import { approveGym, rejectGym } from "./actions";
@@ -90,14 +91,14 @@ export default async function GymApprovalsPage({
                     {fmtDateShort(g.created_at.slice(0, 10))}
                   </span>
                   <div className="flex items-center gap-1">
-                    <form action={approveGym}>
+                    <ToastedForm action={approveGym}>
                       <input type="hidden" name="id" value={g.id} />
                       <Button type="submit" size="sm" variant="default">
                         <Check className="h-3 w-3" />
                         Approve
                       </Button>
-                    </form>
-                    <form action={rejectGym}>
+                    </ToastedForm>
+                    <ToastedForm action={rejectGym}>
                       <input type="hidden" name="id" value={g.id} />
                       <Button
                         type="submit"
@@ -108,7 +109,7 @@ export default async function GymApprovalsPage({
                         <X className="h-3 w-3" />
                         Reject
                       </Button>
-                    </form>
+                    </ToastedForm>
                   </div>
                 </li>
               );

@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -189,13 +190,13 @@ export default async function RulesetDetailPage({
           </div>
         </div>
         {session?.isStaff && (
-          <form action={deleteRuleset}>
+          <ToastedForm action={deleteRuleset} confirm="Delete this ruleset and its files? This can&apos;t be undone.">
             <input type="hidden" name="id" value={ruleset.id} />
             <Button type="submit" variant="ghost" size="sm">
               <Trash2 className="h-3.5 w-3.5" />
               Delete ruleset
             </Button>
-          </form>
+          </ToastedForm>
         )}
       </header>
 
@@ -250,7 +251,7 @@ export default async function RulesetDetailPage({
             </p>
           )}
           {session?.isStaff && (
-            <form
+            <ToastedForm
               action={uploadNewPdfVersion}
               className="flex flex-wrap items-end gap-2 rounded-md border border-dashed border-border/60 bg-muted/20 p-3"
             >
@@ -265,7 +266,7 @@ export default async function RulesetDetailPage({
                 <Upload className="h-3.5 w-3.5" />
                 Replace &amp; re-parse
               </Button>
-            </form>
+            </ToastedForm>
           )}
         </CardContent>
       </Card>

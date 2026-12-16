@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import { MapPin, Plus, Search, Users, X } from "lucide-react";
 
@@ -116,8 +117,8 @@ export default async function GymsListPage({
         </div>
       </header>
 
-      <form
-        method="get"
+      <Form
+        action="/gyms"
         className="mb-4 grid gap-2 rounded-lg border border-border/70 bg-muted/20 p-3 sm:grid-cols-[2fr_1fr_auto]"
       >
         {/* Preserve view when filtering */}
@@ -151,7 +152,7 @@ export default async function GymsListPage({
             </Button>
           )}
         </div>
-      </form>
+      </Form>
 
       {error && (
         <div className="mb-6 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">

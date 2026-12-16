@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -13,11 +14,11 @@ export async function assignEventOfficial(formData: FormData) {
   const roleRaw = formData.get("event_role")?.toString();
 
   if (!event_id || !official_id || !roleRaw) {
-    throw new Error("event, official, and role are required.");
+    throw new UserError("event, official, and role are required.");
   }
 
   const event_role = EVENT_ROLES.find((r) => r === roleRaw);
-  if (!event_role) throw new Error("Invalid event role.");
+  if (!event_role) throw new UserError("Invalid event role.");
 
   const { error } = await db().from("event_officials").insert({
     event_id,
@@ -36,7 +37,7 @@ export async function unassignEventOfficial(formData: FormData) {
   const assignment_id = formData.get("assignment_id")?.toString();
   const event_id = formData.get("event_id")?.toString();
 
-  if (!assignment_id || !event_id) throw new Error("Missing fields.");
+  if (!assignment_id || !event_id) throw new UserError("Missing fields.");
 
   // Scope by event so a rogue assignment id can only unassign within this event.
   const { error } = await db()

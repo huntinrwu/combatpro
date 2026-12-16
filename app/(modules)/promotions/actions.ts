@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -16,7 +17,7 @@ function scopeOr(raw: FormDataEntryValue | null, fallback: PromotionScope): Prom
 
 function basePayload(formData: FormData) {
   const name = str(formData.get("name"));
-  if (!name) throw new Error("Promotion name is required.");
+  if (!name) throw new UserError("Promotion name is required.");
   return {
     name,
     abbreviation: str(formData.get("abbreviation")),
@@ -70,7 +71,7 @@ export async function submitPromotion(formData: FormData) {
 export async function updatePromotion(formData: FormData) {
   await requireStaff();
   const id = str(formData.get("id"));
-  if (!id) throw new Error("Missing promotion id.");
+  if (!id) throw new UserError("Missing promotion id.");
   const { error } = await db()
     .from("promotions")
     .update(basePayload(formData))
@@ -86,7 +87,7 @@ export async function setPromotionStatus(formData: FormData) {
   const id = str(formData.get("id"));
   const status = str(formData.get("status"));
   if (!id || !status || !["approved", "rejected"].includes(status)) {
-    throw new Error("Bad payload.");
+    throw new UserError("Bad payload.");
   }
   const { error } = await db()
     .from("promotions")

@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { Trash2 } from "lucide-react";
 
 import { addPriorEvent, deletePriorEvent } from "../prior-actions";
@@ -22,7 +23,7 @@ export function PriorEventsCard({
   return (
     <div className="space-y-4">
       {canEdit && (
-        <form
+        <ToastedForm
           action={addPriorEvent}
           className="grid gap-2 rounded-md bg-muted/30 p-3 sm:grid-cols-[1fr_2fr_1fr_1fr_1fr_auto] sm:items-end"
         >
@@ -59,7 +60,7 @@ export function PriorEventsCard({
           <Button type="submit" size="sm">
             Add
           </Button>
-        </form>
+        </ToastedForm>
       )}
 
       {events.length === 0 ? (
@@ -95,7 +96,7 @@ export function PriorEventsCard({
                 )}
               </div>
               {canEdit && (
-                <form action={deletePriorEvent}>
+                <ToastedForm action={deletePriorEvent}>
                   <input type="hidden" name="id" value={e.id} />
                   <input type="hidden" name="official_id" value={officialId} />
                   <Button
@@ -106,7 +107,7 @@ export function PriorEventsCard({
                   >
                     <Trash2 className="h-3 w-3" />
                   </Button>
-                </form>
+                </ToastedForm>
               )}
             </li>
           ))}

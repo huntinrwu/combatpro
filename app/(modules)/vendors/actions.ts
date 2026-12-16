@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -24,7 +25,7 @@ function vendorPayload(formData: FormData, name: string) {
 export async function addVendor(formData: FormData) {
   await requireStaff();
   const name = orNull(formData.get("name"));
-  if (!name) throw new Error("Vendor name is required.");
+  if (!name) throw new UserError("Vendor name is required.");
 
   const { error } = await db().from("vendors").insert(vendorPayload(formData, name));
   if (error) dbErr(error);
@@ -36,8 +37,8 @@ export async function updateVendor(formData: FormData) {
   await requireStaff();
   const id = orNull(formData.get("id"));
   const name = orNull(formData.get("name"));
-  if (!id) throw new Error("Vendor id is required.");
-  if (!name) throw new Error("Vendor name is required.");
+  if (!id) throw new UserError("Vendor id is required.");
+  if (!name) throw new UserError("Vendor name is required.");
 
   const { error } = await db().from("vendors").update(vendorPayload(formData, name)).eq("id", id);
   if (error) dbErr(error);
@@ -48,7 +49,7 @@ export async function updateVendor(formData: FormData) {
 export async function deleteVendor(formData: FormData) {
   await requireStaff();
   const id = orNull(formData.get("id"));
-  if (!id) throw new Error("Vendor id is required.");
+  if (!id) throw new UserError("Vendor id is required.");
 
   const { error } = await db().from("vendors").delete().eq("id", id);
   if (error) dbErr(error);

@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -16,7 +17,7 @@ function requireKind(raw: FormDataEntryValue | null): MedicalRecordKind {
   if (typeof raw === "string" && KIND_SET.has(raw as MedicalRecordKind)) {
     return raw as MedicalRecordKind;
   }
-  throw new Error("Invalid medical record kind.");
+  throw new UserError("Invalid medical record kind.");
 }
 
 function addMonthsISO(iso: string, months: number): string {
@@ -28,11 +29,11 @@ function addMonthsISO(iso: string, months: number): string {
 export async function addMedicalRecord(formData: FormData) {
   await requireStaff();
   const fighter_id = formData.get("fighter_id")?.toString();
-  if (!fighter_id) throw new Error("Fighter is required.");
+  if (!fighter_id) throw new UserError("Fighter is required.");
 
   const kind = requireKind(formData.get("kind"));
   const issued_on = orNull(formData.get("issued_on"));
-  if (!issued_on) throw new Error("Issued date is required.");
+  if (!issued_on) throw new UserError("Issued date is required.");
 
   let expires_on = orNull(formData.get("expires_on"));
   if (!expires_on) {
@@ -62,7 +63,7 @@ export async function deleteMedicalRecord(formData: FormData) {
   await requireStaff();
   const id = formData.get("id")?.toString();
   const fighter_id = formData.get("fighter_id")?.toString();
-  if (!id || !fighter_id) throw new Error("Record id + fighter are required.");
+  if (!id || !fighter_id) throw new UserError("Record id + fighter are required.");
 
   // Scope by fighter so a rogue id can't touch another fighter's records.
   const { error } = await db()

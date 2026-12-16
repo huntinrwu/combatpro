@@ -1,5 +1,6 @@
 "use client";
 
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { useState } from "react";
 import { Check, Plus, X } from "lucide-react";
@@ -67,7 +68,7 @@ export function OfficialForm({
   const [isActive, setIsActive] = useState<boolean>(defaults?.is_active ?? true);
 
   return (
-    <form action={action} className="space-y-6">
+    <ToastedForm action={action} className="space-y-6">
       {hiddenFields &&
         Object.entries(hiddenFields).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
@@ -257,7 +258,7 @@ export function OfficialForm({
         </Button>
         <Button variant="ghost" render={<Link href={cancelHref}>Cancel</Link>} />
       </div>
-    </form>
+    </ToastedForm>
   );
 }
 

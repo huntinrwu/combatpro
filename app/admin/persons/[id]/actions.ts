@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { createAdminClient } from "@/lib/supabase/server";
@@ -15,10 +16,10 @@ import { feetInToCm, inToCm } from "@/lib/units";
 export async function adminUpdatePerson(fd: FormData) {
   await requireStaff();
   const id = fd.get("person_id")?.toString();
-  if (!id) throw new Error("person_id is required.");
+  if (!id) throw new UserError("person_id is required.");
 
   const full_name = fd.get("full_name")?.toString().trim();
-  if (!full_name) throw new Error("Full name is required.");
+  if (!full_name) throw new UserError("Full name is required.");
 
   const admin = createAdminClient();
   const payload = {
@@ -61,14 +62,14 @@ export async function adminUpdateFighter(fd: FormData) {
   const person_id = fd.get("person_id")?.toString();
   const fighter_id = fd.get("fighter_id")?.toString();
   if (!person_id || !fighter_id) {
-    throw new Error("person_id and fighter_id are required.");
+    throw new UserError("person_id and fighter_id are required.");
   }
 
   const admin = createAdminClient();
   const full_name = fd.get("full_name")?.toString().trim();
   const primary_sport = fd.get("primary_sport")?.toString().trim();
   if (!full_name || !primary_sport) {
-    throw new Error("Full name and primary sport are required.");
+    throw new UserError("Full name and primary sport are required.");
   }
 
   const payload: Record<string, unknown> = {
@@ -129,11 +130,11 @@ export async function adminUpdateOfficial(fd: FormData) {
   const person_id = fd.get("person_id")?.toString();
   const official_id = fd.get("official_id")?.toString();
   if (!person_id || !official_id) {
-    throw new Error("person_id and official_id are required.");
+    throw new UserError("person_id and official_id are required.");
   }
 
   const full_name = fd.get("full_name")?.toString().trim();
-  if (!full_name) throw new Error("Full name is required.");
+  if (!full_name) throw new UserError("Full name is required.");
 
   const admin = createAdminClient();
   const rawSports = fd.get("sports")?.toString().trim() ?? "";

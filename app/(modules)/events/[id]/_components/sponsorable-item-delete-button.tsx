@@ -1,5 +1,6 @@
 "use client";
 
+import { errorMessage } from "@/lib/user-error";
 import { useTransition } from "react";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -36,7 +37,7 @@ export function SponsorableItemActionButton({
         await removeEventSponsorableItem(fd);
         toast.success("Item deleted");
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Could not delete.");
+        toast.error(errorMessage(err, "Could not delete."));
       }
     });
   }

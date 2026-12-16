@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -11,12 +12,12 @@ import { getSessionUser, requireStaff } from "@/lib/auth/session";
 // delete any entry.
 export async function logFighterWeight(formData: FormData) {
   const user = await getSessionUser();
-  if (!user) throw new Error("Sign in to log weight.");
+  if (!user) throw new UserError("Sign in to log weight.");
 
   const fighter_id = str(formData.get("fighter_id"));
   const weight_lbs = toNum(formData.get("weight_lbs"));
   if (!fighter_id || weight_lbs == null || weight_lbs <= 0) {
-    throw new Error("Fighter and weight are required.");
+    throw new UserError("Fighter and weight are required.");
   }
 
   const { error } = await db().from("fighter_weight_log").insert({
@@ -35,7 +36,7 @@ export async function deleteFighterWeightLog(formData: FormData) {
   await requireStaff();
   const id = str(formData.get("id"));
   const fighter_id = str(formData.get("fighter_id"));
-  if (!id || !fighter_id) throw new Error("Missing id.");
+  if (!id || !fighter_id) throw new UserError("Missing id.");
 
   const { error } = await db().from("fighter_weight_log").delete().eq("id", id);
   if (error) dbErr(error);
@@ -51,7 +52,7 @@ export async function setFighterClassPreference(formData: FormData) {
   const fighter_id = str(formData.get("fighter_id"));
   const sport = str(formData.get("sport"));
   const class_name = str(formData.get("class_name"));
-  if (!fighter_id || !sport) throw new Error("Fighter and sport are required.");
+  if (!fighter_id || !sport) throw new UserError("Fighter and sport are required.");
 
   const supabase = db();
 

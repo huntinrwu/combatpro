@@ -52,7 +52,9 @@ export default async function EventsListPage({
   searchParams: Promise<Search>;
 }) {
   const viewer = await requireModuleAccess("events");
-  const visible = await visibleEventIds(viewer);
+  // Scheduled events whose date has passed are closed before the list is read,
+  // so what is shown here is always current (a daily cron covers other pages).
+  const [visible] = await Promise.all([visibleEventIds(viewer), closePastEvents()]);
   const { view: rawView, sort: rawSort } = await searchParams;
   const view = pickView(rawView, VIEWS);
 
@@ -68,10 +70,6 @@ export default async function EventsListPage({
   const sort = pickSort(rawSort, sorts);
   // The calendar and timeline are laid out by date, so sorting does not apply.
   const sortable = view !== "calendar" && view !== "timeline";
-
-  // Scheduled events whose date has passed are closed before the list is read,
-  // so what is shown here is always current (a daily cron covers other pages).
-  await closePastEvents();
 
   const eventsQuery = db()
     .from("events")

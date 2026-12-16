@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { AlertCircle, Check, HeartPulse, RotateCcw, Scale, ShieldCheck, UserCheck, X } from "lucide-react";
 
@@ -86,7 +87,7 @@ export function CheckinCorner({
       )}
 
       {/* Check-in */}
-      <form action={toggleCheckIn} className="flex items-center gap-3">
+      <ToastedForm action={toggleCheckIn} className="flex items-center gap-3">
         <input type="hidden" name="bout_id" value={boutId} />
         <input type="hidden" name="event_id" value={eventId} />
         <input type="hidden" name="corner" value={corner} />
@@ -109,7 +110,7 @@ export function CheckinCorner({
           {progress.checkedIn ? <RotateCcw className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
           {progress.checkedIn ? "Undo" : "Check in"}
         </Button>
-      </form>
+      </ToastedForm>
 
       {/* Weigh-in */}
       <div className="space-y-2 rounded-md bg-muted/30 p-3">
@@ -144,7 +145,7 @@ export function CheckinCorner({
         {check?.weigh_in_notes && (
           <div className="text-xs italic text-muted-foreground">{check.weigh_in_notes}</div>
         )}
-        <form action={recordWeighIn} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+        <ToastedForm action={recordWeighIn} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
           <input type="hidden" name="bout_id" value={boutId} />
           <input type="hidden" name="event_id" value={eventId} />
           <input type="hidden" name="corner" value={corner} />
@@ -172,9 +173,9 @@ export function CheckinCorner({
           <Button type="submit" size="sm">
             {progress.weighedIn ? "Update" : "Record"}
           </Button>
-        </form>
+        </ToastedForm>
         {progress.weighedIn && (
-          <form action={clearWeighIn}>
+          <ToastedForm action={clearWeighIn}>
             <input type="hidden" name="bout_id" value={boutId} />
             <input type="hidden" name="event_id" value={eventId} />
             <input type="hidden" name="corner" value={corner} />
@@ -182,13 +183,13 @@ export function CheckinCorner({
               <X className="h-3 w-3" />
               Clear weigh-in
             </Button>
-          </form>
+          </ToastedForm>
         )}
       </div>
 
       {/* Medical */}
       {medicalsRequired && (
-      <form action={toggleMedicalClearance} className="flex items-center gap-3">
+      <ToastedForm action={toggleMedicalClearance} className="flex items-center gap-3">
         <input type="hidden" name="bout_id" value={boutId} />
         <input type="hidden" name="event_id" value={eventId} />
         <input type="hidden" name="corner" value={corner} />
@@ -220,11 +221,11 @@ export function CheckinCorner({
           {progress.medicalCleared ? <RotateCcw className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
           {progress.medicalCleared ? "Unclear" : "Clear"}
         </Button>
-      </form>
+      </ToastedForm>
       )}
 
       {/* Cleared to fight */}
-      <form action={toggleClearedToFight} className="flex items-center gap-3 border-t border-border/60 pt-3">
+      <ToastedForm action={toggleClearedToFight} className="flex items-center gap-3 border-t border-border/60 pt-3">
         <input type="hidden" name="bout_id" value={boutId} />
         <input type="hidden" name="event_id" value={eventId} />
         <input type="hidden" name="corner" value={corner} />
@@ -264,7 +265,7 @@ export function CheckinCorner({
           {progress.clearedToFight ? <RotateCcw className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
           {progress.clearedToFight ? "Revoke" : "Sign off"}
         </Button>
-      </form>
+      </ToastedForm>
     </div>
   );
 }

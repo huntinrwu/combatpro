@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 
 import { submitSanctioningBody } from "../actions";
@@ -29,7 +30,7 @@ export default async function SubmitSanctioningBodyPage() {
           <CardDescription>All required fields marked with *.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form action={submitSanctioningBody} className="grid gap-4 md:grid-cols-2">
+          <ToastedForm action={submitSanctioningBody} className="grid gap-4 md:grid-cols-2">
             <FormField label="Full name" htmlFor="name" required className="md:col-span-2">
               <Input id="name" name="name" required placeholder="e.g. World Boxing Council" />
             </FormField>
@@ -100,7 +101,7 @@ export default async function SubmitSanctioningBodyPage() {
               <Button type="submit">Submit for review</Button>
               <Button variant="ghost" render={<Link href="/registry">Cancel</Link>} />
             </div>
-          </form>
+          </ToastedForm>
         </CardContent>
       </Card>
     </>

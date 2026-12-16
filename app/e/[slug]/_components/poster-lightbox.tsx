@@ -30,7 +30,7 @@ export function PosterLightbox({
       >
         {/* Served by our own cached route; the storage bucket is private. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} loading={lazy ? "lazy" : undefined} className={imgClassName} />
+        <img decoding="async" src={src} alt={alt} loading={lazy ? "lazy" : undefined} className={imgClassName} />
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/85 duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
@@ -40,7 +40,7 @@ export function PosterLightbox({
           className="fixed inset-0 z-50 flex cursor-zoom-out items-center justify-center p-4 outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <img loading="lazy" decoding="async"
             src={src}
             alt={alt}
             className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"

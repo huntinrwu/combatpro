@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { Check, X } from "lucide-react";
 
 import { approveRoleGrant, rejectRoleGrant } from "./actions";
@@ -95,14 +96,14 @@ export default async function AccessRequestsPage({
                     {fmtDateShort(r.requested_at.slice(0, 10))}
                   </span>
                   <div className="flex items-center gap-1">
-                    <form action={approveRoleGrant}>
+                    <ToastedForm action={approveRoleGrant}>
                       <input type="hidden" name="id" value={r.id} />
                       <Button type="submit" size="sm" variant="default">
                         <Check className="h-3 w-3" />
                         Approve
                       </Button>
-                    </form>
-                    <form action={rejectRoleGrant}>
+                    </ToastedForm>
+                    <ToastedForm action={rejectRoleGrant}>
                       <input type="hidden" name="id" value={r.id} />
                       <Button
                         type="submit"
@@ -113,7 +114,7 @@ export default async function AccessRequestsPage({
                         <X className="h-3 w-3" />
                         Reject
                       </Button>
-                    </form>
+                    </ToastedForm>
                   </div>
                 </li>
               );

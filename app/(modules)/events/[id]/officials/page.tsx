@@ -1,12 +1,13 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { notFound } from "next/navigation";
 import { UserPlus, X } from "lucide-react";
 
 import { assignEventOfficial, unassignEventOfficial } from "./actions";
 import { MedicalStaffCard } from "./_components/medical-staff-card";
 import { RemovedList } from "../_components/removed-list";
-import { loadEventDetail } from "../_lib/event-detail";
+import { loadEvent } from "../_lib/event-detail";
 import { db } from "@/lib/db/client";
-import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
+import { requireModuleAccess } from "@/lib/auth/session";
 import { canEditEvent } from "@/lib/auth/roles";
 import { OFFICIAL_ROLE_ORDER } from "@/lib/ui-config";
 import { Button } from "@/components/ui/button";
@@ -38,34 +39,36 @@ export default async function EventOfficialsPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ sort?: string }>;
 }) {
-  await requireModuleAccess("events");
+  const session = await requireModuleAccess("events");
   const { id } = await params;
   const sp = await searchParams;
-  const [detail, session] = await Promise.all([loadEventDetail(id), getSessionUser()]);
+  const supabase = db();
+
+  const [detail, { data: roster }, { data: allOfficials }] = await Promise.all([
+    loadEvent(id),
+    supabase
+      .from("event_officials")
+      .select("id, official_id, event_role, created_at")
+      .eq("event_id", id)
+      .order("created_at"),
+    supabase
+      .from("officials")
+      .select("id, full_name, roles, home_state")
+      .eq("is_active", true)
+      .order("full_name"),
+  ]);
   if (!detail) notFound();
   const { event } = detail;
 
-  const canEdit = session ? canEditEvent(event, session) : false;
+  const canEdit = canEditEvent(event, session);
 
-  const supabase = db();
-
-  const [{ data: roster }, { data: allOfficials }, { data: unavailable }] =
-    await Promise.all([
-      supabase
-        .from("event_officials")
-        .select("id, official_id, event_role, created_at")
-        .eq("event_id", id)
-        .order("created_at"),
-      supabase
-        .from("officials")
-        .select("id, full_name, roles, home_state")
-        .eq("is_active", true)
-        .order("full_name"),
-      supabase
+  // Who is unavailable that day only matters to whoever is assigning.
+  const { data: unavailable } = canEdit
+    ? await supabase
         .from("official_availability")
         .select("official_id, status")
-        .eq("block_date", event.event_date),
-    ]);
+        .eq("block_date", event.event_date)
+    : { data: [] };
 
   const pickerOfficials = (allOfficials ?? []) as OfficialLite[];
   const officialMap = new Map<string, OfficialLite>();
@@ -154,7 +157,7 @@ export default async function EventOfficialsPage({
                             </div>
                           </div>
                           {canEdit && (
-                            <form action={unassignEventOfficial}>
+                            <ToastedForm action={unassignEventOfficial}>
                               <input
                                 type="hidden"
                                 name="assignment_id"
@@ -173,7 +176,7 @@ export default async function EventOfficialsPage({
                               >
                                 <X className="h-4 w-4" />
                               </Button>
-                            </form>
+                            </ToastedForm>
                           )}
                         </li>
                       ))}
@@ -204,7 +207,7 @@ export default async function EventOfficialsPage({
                 No active officials in the registry.
               </p>
             ) : (
-              <form action={assignEventOfficial} className="space-y-3">
+              <ToastedForm action={assignEventOfficial} className="space-y-3">
                 <input type="hidden" name="event_id" value={event.id} />
                 <FormField label="Official" htmlFor="official_id" required>
                   <NativeSelect
@@ -258,7 +261,7 @@ export default async function EventOfficialsPage({
                 <Button type="submit" size="sm">
                   Add to roster
                 </Button>
-              </form>
+              </ToastedForm>
             )}
           </CardContent>
         </Card>

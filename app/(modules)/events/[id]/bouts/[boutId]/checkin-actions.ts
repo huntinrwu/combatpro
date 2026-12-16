@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -30,7 +31,7 @@ export async function toggleCheckIn(formData: FormData) {
   const corner = requireCorner(formData.get("corner"));
   const currentlyIn = formData.get("currently_checked_in")?.toString() === "1";
 
-  if (!bout_id || !event_id) throw new Error("bout is required.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
 
   await upsertCheck(bout_id, corner, {
     checked_in_at: currentlyIn ? null : new Date().toISOString(),
@@ -66,9 +67,9 @@ export async function recordWeighIn(formData: FormData) {
   const weigh_in_lbs = toNumericOrNull(formData.get("weigh_in_lbs"));
   const weigh_in_notes = orNull(formData.get("weigh_in_notes"));
 
-  if (!bout_id || !event_id) throw new Error("bout is required.");
-  if (weigh_in_lbs == null) throw new Error("Weight is required.");
-  if (weigh_in_lbs <= 0 || weigh_in_lbs > 600) throw new Error("Weight looks wrong.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
+  if (weigh_in_lbs == null) throw new UserError("Weight is required.");
+  if (weigh_in_lbs <= 0 || weigh_in_lbs > 600) throw new UserError("Weight looks wrong.");
 
   await saveWeighIn(bout_id, corner, {
     weigh_in_lbs,
@@ -84,7 +85,7 @@ export async function clearWeighIn(formData: FormData) {
   const event_id = formData.get("event_id")?.toString();
   const corner = requireCorner(formData.get("corner"));
 
-  if (!bout_id || !event_id) throw new Error("bout is required.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
 
   await saveWeighIn(bout_id, corner, {
     weigh_in_lbs: null,
@@ -102,7 +103,7 @@ export async function toggleMedicalClearance(formData: FormData) {
   const currentlyCleared = formData.get("currently_cleared")?.toString() === "1";
   const medical_notes = orNull(formData.get("medical_notes"));
 
-  if (!bout_id || !event_id) throw new Error("bout is required.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
 
   await upsertCheck(bout_id, corner, {
     medical_cleared_at: currentlyCleared ? null : new Date().toISOString(),
@@ -119,7 +120,7 @@ export async function toggleClearedToFight(formData: FormData) {
   const currentlyCleared = formData.get("currently_cleared")?.toString() === "1";
   const override_reason = orNull(formData.get("override_reason"));
 
-  if (!bout_id || !event_id) throw new Error("bout is required.");
+  if (!bout_id || !event_id) throw new UserError("bout is required.");
 
   await upsertCheck(bout_id, corner, {
     cleared_to_fight: !currentlyCleared,

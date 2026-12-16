@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import { CalendarX, Trash2 } from "lucide-react";
 
 import { deleteBlock, upsertBlock } from "../availability-actions";
@@ -26,7 +27,7 @@ export function AvailabilityCard({
 
   return (
     <div className="space-y-4">
-      <form
+      <ToastedForm
         action={upsertBlock}
         className="grid gap-2 rounded-md bg-muted/30 p-3 sm:grid-cols-[1fr_1fr_2fr_auto] sm:items-end"
       >
@@ -49,7 +50,7 @@ export function AvailabilityCard({
         <Button type="submit" size="sm">
           Block date
         </Button>
-      </form>
+      </ToastedForm>
 
       {future.length > 0 && (
         <div>
@@ -122,13 +123,13 @@ function BlockRow({
       >
         {block.status}
       </Badge>
-      <form action={deleteBlock}>
+      <ToastedForm action={deleteBlock}>
         <input type="hidden" name="id" value={block.id} />
         <input type="hidden" name="official_id" value={officialId} />
         <Button type="submit" size="icon-sm" variant="ghost" aria-label="Unblock">
           <Trash2 className="h-3 w-3" />
         </Button>
-      </form>
+      </ToastedForm>
     </li>
   );
 }

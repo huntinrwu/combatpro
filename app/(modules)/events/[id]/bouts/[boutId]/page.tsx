@@ -1,3 +1,4 @@
+import { ToastedForm } from "@/components/forms/toasted-form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -362,7 +363,7 @@ export default async function BoutDetailPage({
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <form action={setBoutScoring} className="flex flex-wrap items-center gap-2">
+          <ToastedForm action={setBoutScoring} className="flex flex-wrap items-center gap-2">
             <input type="hidden" name="event_id" value={event.id} />
             <input type="hidden" name="bout_id" value={bout.id} />
             <label htmlFor="bout_scoring_mode" className="text-xs text-muted-foreground">
@@ -383,7 +384,7 @@ export default async function BoutDetailPage({
             <Button type="submit" size="sm" variant="outline">
               Save
             </Button>
-          </form>
+          </ToastedForm>
           {!scored ? (
             <p className="text-sm text-muted-foreground">
               This bout is not scored. No judges&apos; scorecards are kept for it.

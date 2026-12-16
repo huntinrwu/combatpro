@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { db, dbErr } from "@/lib/db/client";
@@ -25,7 +26,7 @@ function parseRole(raw: FormDataEntryValue | null): CoachRole | null {
 }
 
 function requireSomeRole(role: CoachRole | null, isOwner: boolean) {
-  if (!role && !isOwner) throw new Error("Pick a coaching role, tick Owner, or both.");
+  if (!role && !isOwner) throw new UserError("Pick a coaching role, tick Owner, or both.");
 }
 
 // The "same person as" picker: ties this coach/owner to the same person as
@@ -37,17 +38,17 @@ async function linkedPerson(formData: FormData): Promise<string | null | undefin
   if (typeof raw !== "string" || raw === "keep") return undefined;
   if (raw === "none") return null;
   const [kind, id] = raw.split(":");
-  if (!/^[0-9a-f-]{36}$/i.test(id ?? "")) throw new Error("Pick a profile to link to.");
+  if (!/^[0-9a-f-]{36}$/i.test(id ?? "")) throw new UserError("Pick a profile to link to.");
   if (kind === "fighter") return personIdFor("fighters", id);
   if (kind === "official") return personIdFor("officials", id);
-  throw new Error("Pick a profile to link to.");
+  throw new UserError("Pick a profile to link to.");
 }
 
 // Staff-only: add a coach and/or owner, optionally attached to a gym.
 export async function addCoach(formData: FormData) {
   await requireStaff();
   const full_name = str(formData.get("full_name"));
-  if (!full_name) throw new Error("Name is required.");
+  if (!full_name) throw new UserError("Name is required.");
   const role = parseRole(formData.get("role"));
   const is_owner = formData.get("is_owner") === "on";
   requireSomeRole(role, is_owner);
@@ -73,9 +74,9 @@ export async function addCoach(formData: FormData) {
 export async function updateCoach(formData: FormData) {
   await requireStaff();
   const id = str(formData.get("id"));
-  if (!id) throw new Error("Missing person.");
+  if (!id) throw new UserError("Missing person.");
   const full_name = str(formData.get("full_name"));
-  if (!full_name) throw new Error("Name is required.");
+  if (!full_name) throw new UserError("Name is required.");
   const role = parseRole(formData.get("role"));
   const is_owner = formData.get("is_owner") === "on";
   requireSomeRole(role, is_owner);
@@ -102,7 +103,7 @@ export async function updateCoach(formData: FormData) {
 export async function removeCoach(formData: FormData) {
   await requireStaff();
   const id = str(formData.get("id"));
-  if (!id) throw new Error("Missing person.");
+  if (!id) throw new UserError("Missing person.");
   const { error } = await db().from("coaches").delete().eq("id", id);
   if (error) dbErr(error);
   refresh(idOrNull(formData.get("gym_id")));

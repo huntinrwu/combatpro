@@ -46,10 +46,13 @@ export const VIEW_AS_USER_PREFIX = "user:";
 // round-trip (the policies allow the owner anyway; this is just latency).
 async function loadAccount(userId: string) {
   const admin = createAdminClient();
-  const [{ data: profile }, { data: grants }] = await Promise.all([
-    admin
+  // Role grants ride along on the profile, so this is one round trip. Every
+  // page and action pays for it.
+  const { data: profile } = await admin
       .from("profiles")
-      .select("id, email, full_name, avatar_url, is_staff, is_admin, person_id, persons(person_no)")
+      .select(
+        "id, email, full_name, avatar_url, is_staff, is_admin, person_id, persons(person_no), grants:user_role_grants!user_id(role, status)",
+      )
       .eq("id", userId)
       .maybeSingle<{
         id: string;
@@ -60,14 +63,13 @@ async function loadAccount(userId: string) {
         is_admin: boolean;
         person_id: string | null;
         persons: { person_no: number } | null;
-      }>(),
-    admin.from("user_role_grants").select("role, status").eq("user_id", userId),
-  ]);
+        grants: { role: PlatformRole; status: string }[] | null;
+      }>();
   if (!profile) return null;
 
   const approvedRoles: PlatformRole[] = [];
   const pendingRoles: PlatformRole[] = [];
-  for (const g of (grants ?? []) as { role: PlatformRole; status: string }[]) {
+  for (const g of profile.grants ?? []) {
     if (g.status === "approved") approvedRoles.push(g.role);
     else if (g.status === "pending") pendingRoles.push(g.role);
   }

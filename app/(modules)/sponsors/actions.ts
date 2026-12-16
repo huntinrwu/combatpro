@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -20,7 +21,7 @@ import {
 function requireTier(raw: FormDataEntryValue | null): SponsorTier {
   const v = typeof raw === "string" ? raw : "";
   const match = SPONSOR_TIERS.find((t) => t.value === v);
-  if (!match) throw new Error("Invalid sponsor tier.");
+  if (!match) throw new UserError("Invalid sponsor tier.");
   return match.value;
 }
 
@@ -33,7 +34,7 @@ async function requireItemForEvent(
   event_id: string,
 ): Promise<{ key: SponsorItemKey; customLabel: string | null }> {
   const v = typeof raw === "string" ? raw.trim() : "";
-  if (!v) throw new Error("Sponsorable item is required.");
+  if (!v) throw new UserError("Sponsorable item is required.");
   if (isBuiltInSponsorItem(v)) return { key: v, customLabel: null };
   const { data } = await db()
     .from("event_sponsorable_items")
@@ -41,7 +42,7 @@ async function requireItemForEvent(
     .eq("event_id", event_id)
     .eq("key", v)
     .maybeSingle<{ label: string }>();
-  if (!data) throw new Error("Unknown sponsorable item for this event.");
+  if (!data) throw new UserError("Unknown sponsorable item for this event.");
   return { key: v, customLabel: data.label };
 }
 
@@ -60,7 +61,7 @@ function sponsorPayload(formData: FormData, name: string) {
 export async function createSponsor(formData: FormData) {
   await requireModuleAccess("sponsors");
   const name = str(formData.get("name"));
-  if (!name) throw new Error("Sponsor name is required.");
+  if (!name) throw new UserError("Sponsor name is required.");
 
   const { error } = await db().from("sponsors").insert(sponsorPayload(formData, name));
   if (error) dbErr(error);
@@ -72,9 +73,9 @@ export async function createSponsor(formData: FormData) {
 export async function updateSponsor(formData: FormData) {
   await requireStaff();
   const id = str(formData.get("id"));
-  if (!id) throw new Error("Sponsor id required.");
+  if (!id) throw new UserError("Sponsor id required.");
   const name = str(formData.get("name"));
-  if (!name) throw new Error("Sponsor name is required.");
+  if (!name) throw new UserError("Sponsor name is required.");
 
   const { error } = await db()
     .from("sponsors")
@@ -88,7 +89,7 @@ export async function updateSponsor(formData: FormData) {
 export async function deleteSponsor(formData: FormData) {
   await requireStaff();
   const id = str(formData.get("id"));
-  if (!id) throw new Error("Sponsor id required.");
+  if (!id) throw new UserError("Sponsor id required.");
 
   const { error } = await db().from("sponsors").delete().eq("id", id);
   if (error) dbErr(error);
@@ -138,7 +139,7 @@ export async function addEventSponsor(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const event_id = str(formData.get("event_id"));
   const sponsor_id = str(formData.get("sponsor_id"));
-  if (!event_id || !sponsor_id) throw new Error("event + sponsor required.");
+  if (!event_id || !sponsor_id) throw new UserError("event + sponsor required.");
   const tier = requireTier(formData.get("tier"));
   const [item, name] = await Promise.all([
     requireItemForEvent(formData.get("item_type"), event_id),
@@ -147,7 +148,7 @@ export async function addEventSponsor(formData: FormData) {
   const item_type = item.key;
   const slot_label = str(formData.get("slot_label"));
   if (item_type === "custom" && !slot_label) {
-    throw new Error("Custom item needs a label.");
+    throw new UserError("Custom item needs a label.");
   }
   const contract_value = toNum(formData.get("contract_value")) ?? 0;
   const paid_raw = str(formData.get("paid_at"));
@@ -171,7 +172,7 @@ export async function addEventSponsor(formData: FormData) {
       })
       .select("id")
       .single<{ id: string }>();
-    if (ledgerErr) throw new Error(ledgerErr.message);
+    if (ledgerErr) throw new UserError(ledgerErr.message);
     ledger_entry_id = ledgerRow?.id ?? null;
   }
 
@@ -200,9 +201,9 @@ export async function updateEventSponsor(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const id = str(formData.get("id"));
   const event_id = str(formData.get("event_id"));
-  if (!id || !event_id) throw new Error("slot id + event required.");
+  if (!id || !event_id) throw new UserError("slot id + event required.");
   const sponsor_id = str(formData.get("sponsor_id"));
-  if (!sponsor_id) throw new Error("Sponsor required.");
+  if (!sponsor_id) throw new UserError("Sponsor required.");
   const tier = requireTier(formData.get("tier"));
   const supabase = db();
   const [item, name, { data: existing }] = await Promise.all([
@@ -218,14 +219,14 @@ export async function updateEventSponsor(formData: FormData) {
   const item_type = item.key;
   const slot_label = str(formData.get("slot_label"));
   if (item_type === "custom" && !slot_label) {
-    throw new Error("Custom item needs a label.");
+    throw new UserError("Custom item needs a label.");
   }
   const contract_value = toNum(formData.get("contract_value")) ?? 0;
   const paid_raw = str(formData.get("paid_at"));
   const paid_at = paid_raw ? new Date(paid_raw).toISOString() : null;
   const notes = str(formData.get("notes"));
 
-  if (!existing) throw new Error("Slot not found.");
+  if (!existing) throw new UserError("Slot not found.");
 
   const label = ledgerLabelFor(name, tier, itemLabelForLedger(item, slot_label));
 
@@ -236,7 +237,7 @@ export async function updateEventSponsor(formData: FormData) {
         .from("event_ledger")
         .update({ label, amount: contract_value, received_at: paid_at })
         .eq("id", ledger_entry_id);
-      if (ledgerErr) throw new Error(ledgerErr.message);
+      if (ledgerErr) throw new UserError(ledgerErr.message);
     } else {
       const { data: ledgerRow, error: ledgerErr } = await supabase
         .from("event_ledger")
@@ -250,7 +251,7 @@ export async function updateEventSponsor(formData: FormData) {
         })
         .select("id")
         .single<{ id: string }>();
-      if (ledgerErr) throw new Error(ledgerErr.message);
+      if (ledgerErr) throw new UserError(ledgerErr.message);
       ledger_entry_id = ledgerRow?.id ?? null;
     }
   } else if (ledger_entry_id) {
@@ -281,7 +282,7 @@ export async function removeEventSponsor(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const id = str(formData.get("id"));
   const event_id = str(formData.get("event_id"));
-  if (!id || !event_id) throw new Error("slot id + event required.");
+  if (!id || !event_id) throw new UserError("slot id + event required.");
 
   const supabase = db();
   // Delete and read back the linked ledger row id in one round-trip.
@@ -304,14 +305,14 @@ export async function removeEventSponsor(formData: FormData) {
 export async function addEventSponsorableItem(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const event_id = str(formData.get("event_id"));
-  if (!event_id) throw new Error("event required.");
+  if (!event_id) throw new UserError("event required.");
   const label = str(formData.get("label"));
-  if (!label) throw new Error("Label is required.");
+  if (!label) throw new UserError("Label is required.");
   const hint = str(formData.get("hint"));
   const key = slugifySponsorItemKey(label);
-  if (!key) throw new Error("Label must contain letters or numbers.");
+  if (!key) throw new UserError("Label must contain letters or numbers.");
   if (isBuiltInSponsorItem(key)) {
-    throw new Error(`"${label}" collides with a built-in item — pick a different name.`);
+    throw new UserError(`"${label}" collides with a built-in item — pick a different name.`);
   }
 
   const { error } = await db()
@@ -319,7 +320,7 @@ export async function addEventSponsorableItem(formData: FormData) {
     .insert({ event_id, key, label, hint });
   if (error) {
     if (error.code === "23505") {
-      throw new Error("That item already exists for this event.");
+      throw new UserError("That item already exists for this event.");
     }
     dbErr(error);
   }
@@ -334,9 +335,9 @@ export async function updateEventSponsorableItem(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const event_id = str(formData.get("event_id"));
   const key = str(formData.get("key"));
-  if (!event_id || !key) throw new Error("event + key required.");
+  if (!event_id || !key) throw new UserError("event + key required.");
   const label = str(formData.get("label"));
-  if (!label) throw new Error("Label is required.");
+  if (!label) throw new UserError("Label is required.");
   const hint = str(formData.get("hint"));
 
   // unique (event_id, key): the upsert only writes label/hint, so `hidden`
@@ -353,7 +354,7 @@ export async function removeEventSponsorableItem(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const id = str(formData.get("id"));
   const event_id = str(formData.get("event_id"));
-  if (!id || !event_id) throw new Error("id + event required.");
+  if (!id || !event_id) throw new UserError("id + event required.");
 
   const supabase = db();
   const { data: item } = await supabase
@@ -363,7 +364,7 @@ export async function removeEventSponsorableItem(formData: FormData) {
     .eq("event_id", event_id)
     .eq("event_id", event_id)
     .maybeSingle<{ key: string }>();
-  if (!item) throw new Error("Item not found.");
+  if (!item) throw new UserError("Item not found.");
 
   const { count: usedCount } = await supabase
     .from("event_sponsors")
@@ -371,7 +372,7 @@ export async function removeEventSponsorableItem(formData: FormData) {
     .eq("event_id", event_id)
     .eq("item_type", item.key);
   if ((usedCount ?? 0) > 0) {
-    throw new Error("Remove or reassign sponsors on this item first.");
+    throw new UserError("Remove or reassign sponsors on this item first.");
   }
 
   await supabase
@@ -393,7 +394,7 @@ export async function removeEventSponsorableItem(formData: FormData) {
 export async function setEventSponsorTarget(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const event_id = str(formData.get("event_id"));
-  if (!event_id) throw new Error("event required.");
+  if (!event_id) throw new UserError("event required.");
   const { key: item_type } = await requireItemForEvent(formData.get("item_type"), event_id);
   const raw =toNum(formData.get("target_value"));
   const target_value = raw != null && raw >= 0 ? raw : 0;
@@ -423,7 +424,7 @@ export async function toggleEventSponsorPaid(formData: FormData) {
   await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const id = str(formData.get("id"));
   const event_id = str(formData.get("event_id"));
-  if (!id || !event_id) throw new Error("slot id + event required.");
+  if (!id || !event_id) throw new UserError("slot id + event required.");
 
   const supabase = db();
   const { data: existing } = await supabase
@@ -432,7 +433,7 @@ export async function toggleEventSponsorPaid(formData: FormData) {
     .eq("id", id)
     .eq("event_id", event_id)
     .maybeSingle<{ paid_at: string | null; ledger_entry_id: string | null }>();
-  if (!existing) throw new Error("Slot not found.");
+  if (!existing) throw new UserError("Slot not found.");
 
   const nextPaidAt = existing.paid_at ? null : new Date().toISOString();
 

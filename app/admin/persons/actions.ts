@@ -1,5 +1,6 @@
 "use server";
 
+import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
 import { createAdminClient } from "@/lib/supabase/server";
@@ -12,10 +13,10 @@ export async function mergePersonsByNumber(fd: FormData) {
   const src = parsePersonNo(fd.get("source_no")?.toString());
   const tgt = parsePersonNo(fd.get("target_no")?.toString());
   if (src == null || tgt == null) {
-    throw new Error("Both CP-numbers are required.");
+    throw new UserError("Both CP-numbers are required.");
   }
   if (src === tgt) {
-    throw new Error("Source and target must be different persons.");
+    throw new UserError("Source and target must be different persons.");
   }
 
   const admin = createAdminClient();
@@ -26,8 +27,8 @@ export async function mergePersonsByNumber(fd: FormData) {
   const rows = (data ?? []) as { id: string; person_no: number }[];
   const sourceRow = rows.find((r) => r.person_no === src);
   const targetRow = rows.find((r) => r.person_no === tgt);
-  if (!sourceRow) throw new Error(`Source CP-${src} not found.`);
-  if (!targetRow) throw new Error(`Target CP-${tgt} not found.`);
+  if (!sourceRow) throw new UserError(`Source CP-${src} not found.`);
+  if (!targetRow) throw new UserError(`Target CP-${tgt} not found.`);
 
   // The database merge predates coaches, so move those rows first.
   const { error: coachErr } = await admin
