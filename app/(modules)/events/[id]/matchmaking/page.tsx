@@ -42,10 +42,10 @@ type RosterFighter = Pick<
 type RosterRow = Pick<
   EventRosterEntry,
   "id" | "fighter_id" | "status" | "weight_class" | "competing_as" | "target_weight_lbs" | "notes"
-> & { fighter: RosterFighter | null };
+> & { weigh_in_lbs: number | string | null; fighter: RosterFighter | null };
 
 const ROSTER_SELECT =
-  "id, fighter_id, status, weight_class, competing_as, target_weight_lbs, notes, fighter:fighters(id, full_name, date_of_birth, gender, pro_wins, pro_losses, pro_draws, am_wins, am_losses, am_draws, exhibitions, gym, gym_id, notes, gym_ref:gyms(name))";
+  "id, fighter_id, status, weight_class, competing_as, target_weight_lbs, weigh_in_lbs, notes, fighter:fighters(id, full_name, date_of_birth, gender, pro_wins, pro_losses, pro_draws, am_wins, am_losses, am_draws, exhibitions, gym, gym_id, notes, gym_ref:gyms(name))";
 
 export default async function EventMatchmakingPage({
   params,
@@ -94,7 +94,14 @@ export default async function EventMatchmakingPage({
     .filter((r) => r.status !== "withdrawn" && r.fighter)
     .map((r) => {
       const f = r.fighter!;
-      const target = r.target_weight_lbs != null ? num(r.target_weight_lbs) : null;
+      // Once they have weighed in, the official weight replaces the target
+      // everywhere on the board: what is shown, and what pairings go by.
+      const weighedIn = r.weigh_in_lbs != null;
+      const target = weighedIn
+        ? num(r.weigh_in_lbs!)
+        : r.target_weight_lbs != null
+          ? num(r.target_weight_lbs)
+          : null;
       return {
         id: r.id,
         fighterId: r.fighter_id,
@@ -103,6 +110,7 @@ export default async function EventMatchmakingPage({
         competingAs: r.competing_as ?? "amateur",
         weightClass: r.weight_class,
         targetWeightLbs: target,
+        weighedIn,
         fights: totalFights(f),
         wins: totalWins(f),
         age: ageFromDob(f.date_of_birth),
@@ -130,6 +138,7 @@ export default async function EventMatchmakingPage({
         "Age": (c) => c.age,
         "Weight class": (c) => c.weightClass,
         "Weight (lbs)": (c) => c.targetWeightLbs,
+        "Weighed in": (c) => Boolean(c.weighedIn),
         "Fights": (c) => c.fights,
         "Wins": (c) => c.wins,
         "Event note": (c) => c.note,

@@ -1,5 +1,7 @@
 "use server";
 
+import { notifyOfficialAssigned, notifyRosterAdded } from "@/lib/notify";
+import type { EventRole } from "@/lib/db/types";
 import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
@@ -21,7 +23,7 @@ export async function restoreRemoval(formData: FormData) {
   const event_id = formData.get("event_id")?.toString();
   const removal_id = formData.get("removal_id")?.toString();
   if (!event_id || !removal_id) throw new UserError("Missing fields.");
-  await requireEventEditor(event_id);
+  const { user } = await requireEventEditor(event_id);
 
   const supabase = db();
   const { data: removal } = await supabase
@@ -51,6 +53,16 @@ export async function restoreRemoval(formData: FormData) {
   }
 
   await supabase.from("event_removals").delete().eq("id", removal.id);
+
+  // Only when they were really put back, not when they were already there.
+  if (!error) {
+    const row = removal.row;
+    if (removal.kind === "fighter" && typeof row.fighter_id === "string") {
+      notifyRosterAdded(user.id, event_id, [row.fighter_id]);
+    } else if (removal.kind === "official" && typeof row.official_id === "string") {
+      notifyOfficialAssigned(user.id, event_id, row.official_id, row.event_role as EventRole, true);
+    }
+  }
 
   if (removal.kind === "fighter" && typeof removal.row.fighter_id === "string") {
     await syncFighterWeightClass(removal.row.fighter_id);

@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyEventStatus } from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
@@ -81,7 +82,7 @@ export async function fileAllFightReports(formData: FormData) {
 // Flip the event's status. Guarded server-side too so a stale UI can't sneak
 // an event to complete with un-declared bouts.
 export async function setEventStatus(formData: FormData) {
-  await requireStaff();
+  const user = await requireStaff();
   const event_id = orNull(formData.get("event_id"));
   const status = orNull(formData.get("status")) as EventStatus | null;
   if (!event_id || !status) throw new UserError("event + status required.");
@@ -111,6 +112,7 @@ export async function setEventStatus(formData: FormData) {
     .update({ status })
     .eq("id", event_id);
   if (error) dbErr(error);
+  notifyEventStatus(user.id, event_id, status);
 
   revalidate(event_id);
 }

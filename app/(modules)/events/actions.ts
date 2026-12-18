@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyBoutMade, notifyEventEdited } from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 import { copyWeighInsToBouts } from "@/lib/db/roster-weigh-in";
 import { revalidatePath } from "next/cache";
@@ -101,6 +102,10 @@ export async function createEvent(formData: FormData) {
     ]),
   ]);
 
+  // Staff set it up for a promoter: let the promoter know it is theirs.
+  if (payload.created_by !== user.id) {
+    notifyEventEdited(user.id, data.id, { ...fields, created_by: null });
+  }
   revalidatePath("/events");
   redirect(`/events/${data.id}`);
 }
@@ -115,7 +120,9 @@ export async function updateEvent(formData: FormData) {
     // Every column, so this still works before scoring_mode (0055) exists.
     .select("*")
     .eq("id", id)
-    .maybeSingle<Pick<EventRow, "created_by" | "scoring_mode">>();
+    .maybeSingle<
+      Pick<EventRow, "created_by" | "scoring_mode" | "event_date" | "venue" | "city" | "status">
+    >();
   if (!existing) throw new UserError("Event not found.");
   if (!canEditEvent(existing, user)) throw new UserError("Not authorized to edit this event.");
 
@@ -152,6 +159,7 @@ export async function updateEvent(formData: FormData) {
     if (boutsError) dbErr(boutsError);
   }
 
+  notifyEventEdited(user.id, id, existing);
   revalidatePath(`/events/${id}`);
   revalidatePath("/events");
   redirect(`/events/${id}`);
@@ -179,7 +187,7 @@ export async function setBoutScoring(formData: FormData) {
 }
 
 export async function createBout(formData: FormData) {
-  await requireEventEditor(formData.get("event_id")?.toString() ?? "");
+  const { user } = await requireEventEditor(formData.get("event_id")?.toString() ?? "");
   const event_id = formData.get("event_id")?.toString();
   const sport = formData.get("sport")?.toString().trim();
 
@@ -222,6 +230,7 @@ export async function createBout(formData: FormData) {
   const { error } = await supabase.from("bouts").insert(payload);
 
   if (error) dbErr(error);
+  notifyBoutMade(user.id, event_id, payload.red_corner_fighter_id, payload.blue_corner_fighter_id);
 
   // Anyone matched on the card belongs on the event roster. Best-effort: a
   // roster hiccup must not undo a bout that was just created.

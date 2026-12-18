@@ -93,7 +93,9 @@ export type Candidate = {
   gym: string | null;
   competingAs: BoutClass;
   weightClass: string | null;
+  // The official weigh-in once there is one; the target weight until then.
   targetWeightLbs: number | null;
+  weighedIn?: boolean;
   fights: number;
   wins: number;
   age?: number | null;

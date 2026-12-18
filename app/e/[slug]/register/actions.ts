@@ -1,5 +1,6 @@
 "use server";
 
+import { notifySignup } from "@/lib/notify";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/lib/db/client";
@@ -126,6 +127,7 @@ export async function registerForEvent(
     return { status: "error", message: "Something went wrong. Please try again." };
   }
 
+  notifySignup(event.id, full_name);
   revalidatePath(`/events/${event.id}/fighters`);
   return { status: "done", name: full_name };
 }

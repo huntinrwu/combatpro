@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyPursePaid } from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
@@ -46,7 +47,7 @@ export async function upsertPurse(formData: FormData) {
 }
 
 export async function markPursePaid(formData: FormData) {
-  await requireStaff();
+  const user = await requireStaff();
   const bout_id = formData.get("bout_id")?.toString();
   const event_id = formData.get("event_id")?.toString();
   const corner = requireCorner(formData.get("corner"));
@@ -64,6 +65,7 @@ export async function markPursePaid(formData: FormData) {
     .eq("bout_id", bout_id)
     .eq("corner", corner);
   if (error) dbErr(error);
+  notifyPursePaid(user.id, event_id, bout_id, corner);
 
   for (const p of pathsFor(event_id, bout_id)) revalidatePath(p);
 }

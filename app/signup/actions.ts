@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyAccessRequested } from "@/lib/notify";
 import { redirect } from "next/navigation";
 
 import { createClient, createAdminClient } from "@/lib/supabase/server";
@@ -101,6 +102,7 @@ export async function signupAction(_prev: SignupResult, fd: FormData): Promise<S
     console.error("[signup:grants]", grantErr.message);
     return { ok: false, error: "Could not attach roles. Please contact staff." };
   }
+  notifyAccessRequested(userId, fullName, roles);
 
   redirect("/pending");
 }
