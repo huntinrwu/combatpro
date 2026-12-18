@@ -33,6 +33,9 @@ import type {
   SanctioningBody,
 } from "@/lib/db/types";
 import { OFFICIAL_SB_STATUSES } from "@/lib/db/types";
+import { DownloadMenu } from "@/components/download-menu";
+import { fileSlug } from "@/app/api/_lib/slug";
+import { fieldsSection, tableSection, textSection, type ExportDoc } from "@/lib/export/types";
 
 // event_officials row with its event embedded (to-one, so object or null).
 type EnrichedAssignment = Pick<EventOfficial, "id" | "event_id" | "event_role"> & {
@@ -129,6 +132,90 @@ export default async function OfficialDetailPage({
   const upcomingList = assignmentSort.apply(upcoming);
   const pastList = assignmentSort.apply(past);
 
+  // The download mirrors the cards below, each list in the order shown.
+  const cap = (s: string) => {
+    const t = s.replace(/_/g, " ");
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  };
+  const blocks = (availability ?? []) as OfficialAvailability[];
+  const assignmentColumns = {
+    "Role": (a: EnrichedAssignment) => cap(a.event_role),
+    "Event": (a: EnrichedAssignment) => a.event!.name,
+    "Date": (a: EnrichedAssignment) => fmtEventDate(a.event!.event_date),
+    "Venue": (a: EnrichedAssignment) => a.event!.venue,
+    "City": (a: EnrichedAssignment) => a.event!.city,
+    "State": (a: EnrichedAssignment) => a.event!.state,
+  };
+  const reportDoc: ExportDoc = {
+    title: `Official report — ${official.full_name}`,
+    subtitle:
+      [official.roles.map(cap).join(", "), official.is_active ? "Active" : "Inactive"]
+        .filter(Boolean)
+        .join(" · ") || undefined,
+    filename: `official-report-${fileSlug(official.full_name)}`,
+    sections: [
+      ...fieldsSection("Profile", [
+        ["Name", official.full_name],
+        ["Roles", official.roles.map(cap).join(", ")],
+        ["Status", official.is_active ? "Active" : "Inactive"],
+        ["Home state", official.home_state],
+        ["Active since", official.active_since ? fmtEventDate(official.active_since) : null],
+        ["Sports", official.sports.map(cap).join(", ")],
+        ["Certifications", official.certifications.join(", ")],
+        ["CombatPro assignments", enriched.length],
+        ["Prior events", (priorEvents ?? []).length],
+      ]),
+      ...fieldsSection("Contact", [
+        ["Email", official.contact_email],
+        ["Phone", official.contact_phone],
+      ]),
+      ...textSection("Notes", official.notes),
+      tableSection(
+        "Sanctioning bodies",
+        links,
+        {
+          "Sanctioning body": (l) => {
+            const sb = sbMap.get(l.sanctioning_body_id);
+            return sb ? `${sb.abbreviation} — ${sb.name}` : "Unknown SB";
+          },
+          "Status": (l) => cap(l.status),
+          "Level": (l) => l.level,
+          "Certified since": (l) => (l.certified_since ? fmtDateShort(l.certified_since) : null),
+          "Expires": (l) => (l.expires_on ? fmtDateShort(l.expires_on) : null),
+          "Notes": (l) => l.notes,
+        },
+        "Not linked to any sanctioning body yet.",
+      ),
+      tableSection(
+        "Availability (blocked dates)",
+        blocks,
+        {
+          "Date": (b) => fmtEventDate(b.block_date),
+          "Status": (b) => cap(b.status),
+          "Notes": (b) => b.notes,
+        },
+        "No blocked dates — official is available on any date.",
+      ),
+      tableSection(
+        "Prior events (backfill)",
+        priorList,
+        {
+          "Date": (e) => fmtEventDate(e.event_date),
+          "Event": (e) => e.event_name,
+          "Role": (e) => cap(e.role),
+          "Sanctioning body": (e) => e.sanctioning_body,
+          "Venue": (e) => e.venue,
+          "City": (e) => e.city,
+          "State": (e) => e.state,
+          "Notes": (e) => e.notes,
+        },
+        "No backfilled events.",
+      ),
+      tableSection("Upcoming assignments", upcomingList, assignmentColumns, "No upcoming assignments."),
+      tableSection("Past assignments", pastList, assignmentColumns, "No past assignments."),
+    ],
+  };
+
   return (
     <>
       <PersonRoleNav personId={official.person_id} current={`official:${official.id}`} />
@@ -171,18 +258,21 @@ export default async function OfficialDetailPage({
             <span>{(availability ?? []).length} availability block{(availability ?? []).length === 1 ? "" : "s"}</span>
           </div>
         </div>
-        {session?.isStaff && (
-          <Button
-            size="sm"
-            variant="outline"
-            render={
-              <Link href={`/officials/${official.id}/edit`}>
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </Link>
-            }
-          />
-        )}
+        <div className="flex items-center gap-2">
+          <DownloadMenu doc={reportDoc} />
+          {session?.isStaff && (
+            <Button
+              size="sm"
+              variant="outline"
+              render={
+                <Link href={`/officials/${official.id}/edit`}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </Link>
+              }
+            />
+          )}
+        </div>
       </header>
 
       <div className="grid gap-6 md:grid-cols-2">

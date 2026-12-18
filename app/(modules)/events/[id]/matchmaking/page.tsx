@@ -11,7 +11,10 @@ import { canEditEvent } from "@/lib/auth/roles";
 import { parseBoard, parseMatchmaking, totalFights, totalWins, type Candidate } from "@/lib/matchmaking";
 import { weightClassesForSport } from "@/lib/weight-classes";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DownloadMenu } from "@/components/download-menu";
+import { fieldsSection, tableSection } from "@/lib/export/types";
+import { eventDoc, fightCardDoc, fightCardSection } from "../_lib/event-exports";
 import { FormField } from "@/components/form-field";
 import { ToastedForm } from "@/components/forms/toasted-form";
 import { Input } from "@/components/ui/input";
@@ -112,6 +115,49 @@ export default async function EventMatchmakingPage({
 
   const available = active.filter((c) => !onCard.has(c.fighterId));
 
+  const openFighters = [...available].sort(
+    (a, b) => (a.sortLbs ?? Infinity) - (b.sortLbs ?? Infinity) || a.name.localeCompare(b.name),
+  );
+  const openFightersSection = (title?: string) =>
+    tableSection(
+      title,
+      openFighters,
+      {
+        "Fighter": (c) => c.name,
+        "Gym": (c) => c.gym,
+        "Competing as": (c) => (c.competingAs === "pro" ? "Pro" : "Amateur"),
+        "Gender": (c) => c.gender,
+        "Age": (c) => c.age,
+        "Weight class": (c) => c.weightClass,
+        "Weight (lbs)": (c) => c.targetWeightLbs,
+        "Fights": (c) => c.fights,
+        "Wins": (c) => c.wins,
+        "Event note": (c) => c.note,
+        "Fighter note": (c) => c.fighterNote,
+      },
+      "Everyone on the roster has a bout.",
+    );
+  const downloads = [
+    {
+      label: "Fighters needing an opponent",
+      doc: eventDoc(event, "Needs an opponent", [openFightersSection()]),
+    },
+    {
+      label: "Full matchmaking sheet",
+      doc: eventDoc(event, "Matchmaking", [
+        ...fieldsSection("Rules for this event", [
+          ["Max weight difference (lbs)", settings.maxWeightGapLbs],
+          ["Max experience difference (fights)", settings.maxFightGap],
+          ["Pro vs amateur allowed", settings.allowProAm],
+          ["Same-gym teammates allowed", settings.allowSameGym],
+        ]),
+        openFightersSection("Needs an opponent"),
+        fightCardSection(detail, "Fight card"),
+      ]),
+    },
+    { label: "Fight card", doc: fightCardDoc(detail) },
+  ];
+
   return (
     <div className="space-y-5">
       <div className="grid gap-6 lg:grid-cols-3">
@@ -122,6 +168,9 @@ export default async function EventMatchmakingPage({
                 <Swords className="h-4 w-4" />
                 Matchups ({available.length} need an opponent)
               </CardTitle>
+              <CardAction>
+                <DownloadMenu docs={downloads} />
+              </CardAction>
             </CardHeader>
             <CardContent>
               <MatchBoard

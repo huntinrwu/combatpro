@@ -19,6 +19,14 @@ import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { canView, visibleEventIds } from "@/lib/auth/event-scope";
 import { PromotionReviewButtons } from "../_components/promotion-review-buttons";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { fileSlug } from "@/app/api/_lib/slug";
+import {
+  fieldsSection,
+  tableSection,
+  textSection,
+  type ExportDoc,
+} from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IconSummaryTile as SummaryTile } from "@/components/summary-tile";
@@ -189,6 +197,86 @@ export default async function PromotionDetailPage({
   const isPending = promo.status === "pending";
   const isRejected = promo.status === "rejected";
 
+  // The same blocks as the page, cut to the same lengths the lists are.
+  const eventColumns = {
+    "Event": (e: PromoEvent) => e.name,
+    "Status": (e: PromoEvent) => e.status,
+    "Date": (e: PromoEvent) => fmtEventDate(e.event_date),
+    "Venue": (e: PromoEvent) => e.venue,
+    "City": (e: PromoEvent) => e.city,
+    "State": (e: PromoEvent) => e.state,
+  };
+  const exportDoc: ExportDoc = {
+    title: `Promotion report — ${promo.name}`,
+    subtitle: [promo.abbreviation, [promo.city, promo.home_state].filter(Boolean).join(", ")]
+      .filter(Boolean)
+      .join(" · "),
+    filename: `promotion-report-${fileSlug(promo.name)}`,
+    sections: [
+      ...fieldsSection("Details", [
+        ["Name", promo.name],
+        ["Abbreviation", promo.abbreviation],
+        ["Status", isPending ? "Pending review" : isRejected ? "Rejected" : null],
+        ["Scope", promo.scope],
+        ["Sports", promo.sports.join(", ")],
+        ["City", promo.city],
+        ["State", promo.home_state],
+        ["Established", promo.founded_year],
+        ["Website", promo.website],
+        ["On CombatPro", promo.tenant_org_id ? true : null],
+      ]),
+      ...fieldsSection("Summary", [
+        ["Events hosted", events.length],
+        ["Upcoming events", upcoming.length],
+        ["Past events", past.length],
+        ["Bouts booked", totalBouts],
+        ["Bouts declared", declaredBouts],
+        ["Bouts pending", totalBouts - declaredBouts],
+        ["KO/TKO finishes", koCount],
+        ["Fighters on cards", fighterRoster.length],
+        ["Officials assigned", officialRoster.length],
+      ]),
+      tableSection(
+        "Upcoming events",
+        upcomingList,
+        eventColumns,
+        "No upcoming events on this promotion.",
+      ),
+      ...(past.length > 0
+        ? [tableSection("Recent events", pastList.slice(0, 12), eventColumns)]
+        : []),
+      tableSection(
+        "Fighter roster",
+        fighterList.slice(0, 30),
+        {
+          "Fighter": (r) => r.fighter.full_name,
+          "Nickname": (r) => r.fighter.nickname,
+          "Sport": (r) => r.fighter.primary_sport,
+          "Pro record (W-L-D)": (r) =>
+            `${r.fighter.pro_wins}-${r.fighter.pro_losses}-${r.fighter.pro_draws}`,
+          "Bouts": (r) => r.count,
+        },
+        "No fighters have appeared on this promotion yet.",
+      ),
+      tableSection(
+        "Officials",
+        officialList.slice(0, 20),
+        {
+          "Official": (r) => r.official.full_name,
+          "Roles": (r) => r.official.roles.join(", "),
+          "Assignments": (r) => r.count,
+        },
+        "No officials have been added to any event roster here.",
+      ),
+      ...fieldsSection("Contact", [
+        ["Contact", promo.contact_name],
+        ["Email", promo.contact_email],
+        ["Phone", promo.contact_phone],
+      ]),
+      ...textSection("Notes", promo.notes),
+    ],
+  };
+
   return (
     <>
       <div>
@@ -255,6 +343,7 @@ export default async function PromotionDetailPage({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <DownloadMenu doc={exportDoc} />
           {session?.isStaff && isPending && (
             <PromotionReviewButtons id={promo.id} iconClassName="h-3.5 w-3.5" />
           )}

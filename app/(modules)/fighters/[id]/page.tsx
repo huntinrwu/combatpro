@@ -8,6 +8,8 @@ import { DeleteFighterDialog } from "../_components/delete-fighter-dialog";
 import { FightRecordsCard } from "../_components/fight-records-card";
 import { MedicalClearancesCard } from "./_components/medical-clearances-card";
 import { WeightTrackingCard } from "../_components/weight-tracking-card";
+import { fighterReportDoc } from "../_lib/fighter-exports";
+import { DownloadMenu } from "@/components/download-menu";
 import { assignFighterGym } from "../../gyms/actions";
 import { updateFighterLicenses } from "../actions";
 import { db } from "@/lib/db/client";
@@ -224,6 +226,20 @@ export default async function FighterDetailPage({
   const promotionSort = pickSort(sp.sort3, promotionSorts);
   const promotionList = promotionSort.apply(promotionsFought);
 
+  // The download mirrors the cards below, each list in the order shown.
+  const reportDoc = fighterReportDoc({
+    fighter,
+    coachRoles: person?.coaches ?? [],
+    gymName: assignedGym?.name ?? fighter.gym,
+    isStaff: session?.isStaff ?? false,
+    events: eventList,
+    records: recordList,
+    promotions: promotionList,
+    weightLog: weightList,
+    classPrefs: (classPrefs ?? []) as FighterClassPreference[],
+    medicalRecords: (medicalRecords ?? []) as FighterMedicalRecord[],
+  });
+
   return (
     <>
       <PersonRoleNav
@@ -276,6 +292,7 @@ export default async function FighterDetailPage({
                 impact={deleteImpact}
               />
             )}
+            <DownloadMenu doc={reportDoc} />
             <Button
               size="sm"
               variant="outline"

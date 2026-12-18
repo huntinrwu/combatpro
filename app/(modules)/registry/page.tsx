@@ -6,6 +6,8 @@ import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { visibleIds } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SortControl } from "@/components/sort-control";
@@ -98,6 +100,47 @@ export default async function RegistryPage({
   for (const c of commissionList) ruleCountByCommission.set(c.id, c.rulesets[0]?.count ?? 0);
   for (const b of allBodies) ruleCountByBody.set(b.id, b.rulesets[0]?.count ?? 0);
 
+  // One download per list, in the order each is sorted on screen.
+  const commissionsDoc: ExportDoc = {
+    title: "Commissions",
+    filename: "commissions",
+    sections: [
+      tableSection(
+        undefined,
+        commissionList,
+        {
+          "Name": (c) => c.name,
+          "Abbreviation": (c) => c.abbreviation,
+          "Jurisdiction": (c) => c.jurisdiction,
+          "State": (c) => c.state,
+          "Rulesets": (c) => ruleCountByCommission.get(c.id) ?? 0,
+        },
+        "No commissions loaded yet.",
+      ),
+    ],
+  };
+  const bodiesDoc: ExportDoc = {
+    title: "Sanctioning bodies",
+    subtitle: `${approved.length} approved, ${pending.length} pending`,
+    filename: "sanctioning-bodies",
+    sections: [
+      tableSection(
+        undefined,
+        [...approved, ...pending],
+        {
+          "Abbreviation": (b) => b.abbreviation,
+          "Name": (b) => b.name,
+          "Scope": (b) => b.scope,
+          "Status": (b) => (b.status === "pending" ? "Pending review" : "Approved"),
+          "Sports": (b) => b.sports.join(", "),
+          "Headquarters": (b) => b.headquarters,
+          "Rulesets": (b) => ruleCountByBody.get(b.id) ?? 0,
+        },
+        "No approved bodies yet.",
+      ),
+    ],
+  };
+
   // Each list has its own sort, shown beside that list's heading.
   const commissionSortControl = <SortControl {...commissionSort.control} />;
   const bodySortControl = <SortControl {...bodySort.control} paramName="sort2" />;
@@ -116,6 +159,13 @@ export default async function RegistryPage({
         </div>
         <div className="flex items-center gap-2">
           <ViewSwitcher views={[...VIEWS]} current={view} />
+          <DownloadMenu
+            size="default"
+            docs={[
+              { label: "Commissions", doc: commissionsDoc },
+              { label: "Sanctioning bodies", doc: bodiesDoc },
+            ]}
+          />
           {session?.isStaff && (
             <Button
               variant="outline"

@@ -23,6 +23,9 @@ import { fmtDateShortWithDay as fmtEventDate } from "@/lib/format-utils";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { canView, visibleEventIds } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { fileSlug } from "@/app/api/_lib/slug";
+import { fieldsSection, tableSection, type ExportDoc } from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { IconSummaryTile as SummaryTile } from "@/components/summary-tile";
@@ -357,6 +360,111 @@ export default async function SbDashboardPage({
   const ruleSort = pickSort(sp.sort5, ruleSorts);
   const ruleList = ruleSort.apply(bodyRules);
 
+  // One section per block on the page, in the order each is sorted on screen.
+  const eventColumns = {
+    "Event": (e: SbEvent) => e.name,
+    "Status": (e: SbEvent) => e.status,
+    "Date": (e: SbEvent) => fmtEventDate(e.event_date),
+    "City": (e: SbEvent) => e.city,
+    "State": (e: SbEvent) => e.state,
+    "Promoter": (e: SbEvent) => e.promoter,
+    "Bouts": cardSize,
+  };
+  const cornerName = (fid: string | null) =>
+    (fid ? fighterById.get(fid)?.full_name : null) ?? "TBD";
+  const docColumns = {
+    "Bout": (b: SbBout) => b.bout_order,
+    "Red corner": (b: SbBout) => cornerName(b.red_corner_fighter_id),
+    "Blue corner": (b: SbBout) => cornerName(b.blue_corner_fighter_id),
+    "Event": (b: SbBout) => eventById.get(b.event_id)?.name,
+    "Event date": (b: SbBout) => {
+      const evt = eventById.get(b.event_id);
+      return evt ? fmtEventDate(evt.event_date) : "";
+    },
+  };
+  const exportDoc: ExportDoc = {
+    title: `Sanctioning body report — ${body.abbreviation}`,
+    subtitle: body.name,
+    filename: `sanctioning-body-report-${fileSlug(body.abbreviation || body.name)}`,
+    sections: [
+      ...fieldsSection("Details", [
+        ["Abbreviation", body.abbreviation],
+        ["Name", body.name],
+        ["Scope", body.scope],
+        ["Sports", body.sports.join(", ")],
+        ["Headquarters", body.headquarters],
+        ["Website", body.website],
+        ["Contact email", body.contact_email],
+      ]),
+      ...fieldsSection("Summary", [
+        ["Upcoming events", upcomingEvents.length],
+        ["Past events", pastEvents.length],
+        ["Sanctioned bouts", totalBouts],
+        ["Bouts declared", declaredBouts],
+        ["Bouts pending", totalBouts - declaredBouts],
+        ["Docs pending", docsPending],
+        ["Missing bout agreements", missingAgreements.length],
+        ["Missing fight reports", missingReports.length],
+        ["Sanctioning fees paid", fmtMoney(feesPaid)],
+        ["Sanctioning fees total", fmtMoney(feesTotal)],
+      ]),
+      tableSection(
+        "Upcoming sanctioned events",
+        upcomingList,
+        eventColumns,
+        "No upcoming events on your calendar.",
+      ),
+      ...(docsPending === 0
+        ? []
+        : [
+            ...(missingAgreements.length > 0
+              ? [tableSection("Missing bout agreements", missingAgreements, docColumns)]
+              : []),
+            ...(missingReports.length > 0
+              ? [tableSection("Missing fight reports", missingReports, docColumns)]
+              : []),
+          ]),
+      ...(pastEvents.length > 0
+        ? [tableSection("Recent events", pastList.slice(0, 8), eventColumns)]
+        : []),
+      tableSection(
+        "Fighter pool",
+        poolList,
+        {
+          "Fighter": (r) => r.fighter.full_name,
+          "Sport": (r) => r.fighter.primary_sport,
+          "Pro record (W-L-D)": (r) =>
+            `${r.fighter.pro_wins}-${r.fighter.pro_losses}-${r.fighter.pro_draws}`,
+          "Next event": (r) => (r.nextEventDate ? fmtEventDate(r.nextEventDate) : ""),
+          "Medical status": (r) =>
+            r.summary.worstStatus in MEDICAL_STATUS_RANK ? r.summary.worstStatus : "active",
+        },
+        "No fighters on our cards yet.",
+      ),
+      tableSection(
+        "Officials",
+        officialList,
+        {
+          "Official": (r) => r.official?.full_name ?? "Unknown official",
+          "Home state": (r) => r.official?.home_state,
+          "Status": (r) => r.link.status,
+          "Level": (r) => r.link.level,
+        },
+        "No officials linked yet.",
+      ),
+      tableSection(
+        "Rulesets",
+        ruleList,
+        {
+          "Sport": (r) => r.sport,
+          "Ruleset": (r) => r.name,
+          "Default": (r) => r.is_default,
+        },
+        "No rulesets yet.",
+      ),
+    ],
+  };
+
   return (
     <>
       <div>
@@ -403,18 +511,21 @@ export default async function SbDashboardPage({
             )}
           </div>
         </div>
-        {session?.isStaff && (
-          <Button
-            size="sm"
-            variant="outline"
-            render={
-              <Link href={`/sb/${body.id}/edit`}>
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </Link>
-            }
-          />
-        )}
+        <div className="flex items-center gap-2">
+          <DownloadMenu doc={exportDoc} />
+          {session?.isStaff && (
+            <Button
+              size="sm"
+              variant="outline"
+              render={
+                <Link href={`/sb/${body.id}/edit`}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </Link>
+              }
+            />
+          )}
+        </div>
       </header>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

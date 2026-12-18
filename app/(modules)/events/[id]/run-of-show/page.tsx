@@ -4,6 +4,9 @@ import { ArrowLeft, ChevronLeft, Clock, ListOrdered } from "lucide-react";
 
 import { PrintButton } from "../_components/print-button";
 import { fighterLabel, loadEventDetail } from "../_lib/event-detail";
+import { eventDoc } from "../_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
+import { fieldsSection, tableSection } from "@/lib/export/types";
 import { db } from "@/lib/db/client";
 import { fmtDateLong as fmtEventDate } from "@/lib/format-utils";
 import { OFFICIAL_ROLE_ORDER as OFFICIAL_ORDER } from "@/lib/ui-config";
@@ -65,6 +68,58 @@ export default async function RunOfShowPage({
   const labelOf = (fighterId: string | null) =>
     fighterLabel(fighterId ? fighterMap.get(fighterId) : null);
 
+  const runOfShowDoc = eventDoc(event, "Run of show", [
+    ...fieldsSection(undefined, [
+      ["Sanctioned by", bodyRow?.abbreviation],
+      ["Regulator", commissionRow?.abbreviation],
+    ]),
+    ...fieldsSection(
+      "Event officials",
+      rosterRoles.map((role): [string, string] => [
+        EVENT_ROLE_LABELS[role],
+        rosterByRole.get(role)!.join(", "),
+      ]),
+    ),
+    tableSection(
+      "Bouts",
+      bouts.map((b, idx) => ({ b, n: b.bout_order ?? idx + 1 })),
+      {
+        "Bout": ({ n }) => n,
+        "Time": ({ b }) => b.scheduled_start_time,
+        "Red corner": ({ b }) => labelOf(b.red_corner_fighter_id),
+        "Blue corner": ({ b }) => labelOf(b.blue_corner_fighter_id),
+        "Weight class": ({ b }) => b.weight_class,
+        "Contract weight (lbs)": ({ b }) => b.contracted_weight_lbs,
+        "Class": ({ b }) => (b.bout_class === "pro" ? "Pro" : "Amateur"),
+        "Rounds": ({ b }) => `${b.rounds ?? "?"} x ${b.round_length_minutes ?? 3} min`,
+        "Ruleset": ({ b }) => (b.ruleset_id ? rulesetMap.get(b.ruleset_id)?.name : null),
+        "Status": ({ b }) => {
+          const result =
+            b.result === "red"
+              ? "Red wins"
+              : b.result === "blue"
+                ? "Blue wins"
+                : b.result === "draw"
+                  ? "Draw"
+                  : b.result === "no_contest"
+                    ? "No contest"
+                    : b.result === "exhibition"
+                      ? "No winner"
+                      : b.result;
+          return (
+            [
+              event.current_bout_id === b.id ? "Live" : null,
+              result && b.method ? `${result} · ${b.method.replace(/_/g, " ")}` : result,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Upcoming"
+          );
+        },
+      },
+      "No bouts on this card yet.",
+    ),
+  ]);
+
   return (
     <>
       <div className="print:hidden">
@@ -110,6 +165,7 @@ export default async function RunOfShowPage({
           )}
         </div>
         <div className="flex items-center gap-2 print:hidden">
+          <DownloadMenu doc={runOfShowDoc} />
           <PrintButton />
         </div>
       </header>

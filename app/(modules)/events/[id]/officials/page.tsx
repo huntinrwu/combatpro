@@ -6,6 +6,9 @@ import { assignEventOfficial, unassignEventOfficial } from "./actions";
 import { MedicalStaffCard } from "./_components/medical-staff-card";
 import { RemovedList } from "../_components/removed-list";
 import { loadEvent } from "../_lib/event-detail";
+import { eventDoc } from "../_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection } from "@/lib/export/types";
 import { db } from "@/lib/db/client";
 import { requireModuleAccess } from "@/lib/auth/session";
 import { canEditEvent } from "@/lib/auth/roles";
@@ -109,6 +112,27 @@ export default async function EventOfficialsPage({
     unavailableStatus.set(b.official_id, b.status);
   }
 
+  // The roster as listed: role by role, in the order picked within each.
+  const officialsDoc = eventDoc(event, "Officials", [
+    tableSection(
+      undefined,
+      EVENT_ROLES.flatMap((role) => grouped.get(role) ?? []),
+      {
+        "Role": (r) => EVENT_ROLE_LABELS[r.event_role],
+        "Official": (r) => r.official?.full_name ?? "(missing)",
+        "Home state": (r) => r.official?.home_state,
+        // Shown on the page only when they are working outside their usual role.
+        "Usually": (r) =>
+          r.official &&
+          r.official.roles.length > 0 &&
+          !r.official.roles.includes(r.event_role as never)
+            ? r.official.roles.join(", ")
+            : null,
+      },
+      "No officials assigned to this event yet.",
+    ),
+  ]);
+
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="lg:col-span-2 space-y-6">
@@ -117,8 +141,9 @@ export default async function EventOfficialsPage({
             <CardTitle className="text-base">
               Event roster ({enriched.length})
             </CardTitle>
-            <CardAction>
+            <CardAction className="flex items-center gap-2">
               <SortControl {...sort.control} />
+              <DownloadMenu doc={officialsDoc} />
             </CardAction>
           </CardHeader>
           <CardContent>
@@ -187,7 +212,7 @@ export default async function EventOfficialsPage({
             )}
           </CardContent>
         </Card>
-        <MedicalStaffCard eventId={event.id} canEdit={canEdit} />
+        <MedicalStaffCard eventId={event.id} canEdit={canEdit} event={event} />
       </div>
 
       {canEdit && (

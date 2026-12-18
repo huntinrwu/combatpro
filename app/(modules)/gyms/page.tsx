@@ -16,6 +16,8 @@ import type { Gym } from "@/lib/db/types";
 import { GymLogo } from "@/components/gym-logo";
 import { requireModuleAccess } from "@/lib/auth/session";
 import { visibleIds } from "@/lib/auth/event-scope";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 
 const VIEWS = ["list", "card", "grid", "compact", "kanban"] as const;
 
@@ -94,6 +96,27 @@ export default async function GymsListPage({
 
   const anyFilter = Boolean(q || state);
 
+  // The gyms on screen, filtered and sorted as shown.
+  const gymsDoc: ExportDoc = {
+    title: "Gyms",
+    subtitle: `${list.length} of ${gymRows.length} gyms${anyFilter ? " (filtered)" : ""}`,
+    filename: "gyms",
+    sections: [
+      tableSection(
+        undefined,
+        list,
+        {
+          "Gym": (g) => g.name,
+          "Head coach": (g) => g.head_coach,
+          "City": (g) => g.city,
+          "State": (g) => g.state,
+          "Roster size": (g) => rosterCount.get(g.id) ?? 0,
+        },
+        "No gyms match those filters.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -106,6 +129,7 @@ export default async function GymsListPage({
         <div className="flex items-center gap-2">
           <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
+          {list.length > 0 && <DownloadMenu doc={gymsDoc} />}
           <Button
             render={
               <Link href="/gyms/new">

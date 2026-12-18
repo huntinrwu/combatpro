@@ -4,6 +4,9 @@ import { Download, FileText, ImageIcon, Megaphone, Trash2, Upload } from "lucide
 import { deleteEventFile } from "./actions";
 import { FileUploader } from "./_components/file-uploader";
 import { loadEvent } from "../_lib/event-detail";
+import { eventDoc } from "../_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection } from "@/lib/export/types";
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { canEditEvent } from "@/lib/auth/roles";
@@ -100,6 +103,21 @@ export default async function EventFilesPage({
     .apply(files)
     .filter((f) => f.category !== "poster" && !isImageType(f.content_type));
 
+  // A list of the files shown, never the links: those are signed and expire.
+  const filesDoc = eventDoc(event, "Files", [
+    tableSection(
+      undefined,
+      [...posters, ...images, ...others],
+      {
+        "Name": (f) => f.filename,
+        "Category": (f) => EVENT_FILE_CATEGORY_LABELS[f.category],
+        "Size": (f) => fmtFileSize(f.size_bytes),
+        "Added": (f) => fmtDateShort(f.created_at.slice(0, 10)),
+      },
+      "No files yet.",
+    ),
+  ]);
+
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-2">
@@ -109,6 +127,11 @@ export default async function EventFilesPage({
               <Megaphone className="h-4 w-4" />
               Event poster{posters.length === 1 ? "" : "s"} ({posters.length})
             </CardTitle>
+            {files.length > 0 && (
+              <CardAction>
+                <DownloadMenu doc={filesDoc} label="File list" />
+              </CardAction>
+            )}
           </CardHeader>
           <CardContent>
             <p className="mb-3 text-xs text-muted-foreground">

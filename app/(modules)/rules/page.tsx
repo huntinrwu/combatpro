@@ -4,6 +4,8 @@ import { Plus, Scale, Search, Star, X } from "lucide-react";
 
 import { db } from "@/lib/db/client";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -102,6 +104,31 @@ export default async function RulesListPage({
 
   const anyFilter = Boolean(q || sport || sb);
 
+  // The rulesets as filtered and sorted on screen.
+  const exportDoc: ExportDoc = {
+    title: "Rulesets",
+    subtitle: anyFilter
+      ? `Showing ${list.length} of ${rulesets?.length ?? 0} (filtered)`
+      : undefined,
+    filename: "rulesets",
+    sections: [
+      tableSection(
+        undefined,
+        list,
+        {
+          "Name": (r) => r.name,
+          "Default": (r) => r.is_default,
+          "Sport": (r) => r.sport,
+          "Sanctioning body": (r) => sbLabel(r, sbMap),
+          "Rounds": (r) => r.rounds_championship ?? r.rounds_non_championship,
+          "Round length (min)": (r) => r.round_length_minutes,
+          "Scoring": (r) => r.scoring_mode?.replace(/_/g, " "),
+        },
+        anyFilter ? "No rulesets match those filters." : "No rulesets yet.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -114,6 +141,7 @@ export default async function RulesListPage({
         <div className="flex items-center gap-2">
           <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
+          <DownloadMenu doc={exportDoc} size="default" />
           <Button
             variant="outline"
             render={

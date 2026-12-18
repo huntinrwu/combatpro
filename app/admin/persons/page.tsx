@@ -3,6 +3,7 @@ import Link from "next/link";
 import { GitMerge, UserCircle, Archive, Pencil } from "lucide-react";
 
 import { mergePersonsByNumber } from "./actions";
+import { DownloadMenu } from "@/components/download-menu";
 import { ToastedForm } from "@/components/forms/toasted-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { createAdminClient } from "@/lib/supabase/server";
 import { fmtPersonNo, parsePersonNo } from "@/lib/format-utils";
 import { pickSort, type SortOption } from "@/lib/sort";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 import type { Person } from "@/lib/db/types";
 import { requireStaff } from "@/lib/auth/session";
 
@@ -131,6 +133,39 @@ export default async function PersonsAdminPage({
   const sort = pickSort(sortParam, sorts);
   const rows = sort.apply(fetched);
 
+  const listTitle = q
+    ? `Results for "${q}"`
+    : includeMerged
+      ? "All persons (incl. merged)"
+      : "All persons";
+  // The rows on screen, in the order shown (the query stops at 200).
+  const personsDoc: ExportDoc = {
+    title: "People",
+    subtitle: `${listTitle} · ${rows.length} shown`,
+    filename: "people",
+    sections: [
+      tableSection(
+        undefined,
+        rows,
+        {
+          "ID": (p) => fmtPersonNo(p.person_no),
+          "Name": (p) => p.full_name,
+          "Email": (p) => p.email,
+          "Merged into": (p) => {
+            if (!p.merged_into_person_id) return null;
+            const no = targetLookup.get(p.merged_into_person_id);
+            return no != null ? fmtPersonNo(no) : "Merged";
+          },
+          "Has account": (p) => Boolean(p.auth_user_id),
+          "Fighter records": (p) => counts.get(p.id)?.fighter ?? 0,
+          "Official records": (p) => counts.get(p.id)?.official ?? 0,
+          "Promotion contact for": (p) => counts.get(p.id)?.promotion ?? 0,
+        },
+        "No matches.",
+      ),
+    ],
+  };
+
   return (
     <>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -218,12 +253,13 @@ export default async function PersonsAdminPage({
       <Card>
         <CardHeader>
           <CardTitle className="text-base">
-            {q ? `Results for "${q}"` : includeMerged ? "All persons (incl. merged)" : "All persons"}
+            {listTitle}
             <span className="ml-2 text-xs font-normal text-muted-foreground">
               {rows.length} shown
             </span>
           </CardTitle>
-          <CardAction>
+          <CardAction className="flex items-center gap-2">
+            <DownloadMenu doc={personsDoc} />
             <SortControl {...sort.control} />
           </CardAction>
         </CardHeader>

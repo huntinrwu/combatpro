@@ -12,6 +12,9 @@ import { SponsorTargetEditor } from "../_components/sponsor-target-editor";
 import { SponsorableItemActionButton } from "../_components/sponsorable-item-delete-button";
 import { SponsorableItemDialog } from "../_components/sponsorable-item-dialog";
 import { loadEventDetail, loadEventSponsorExtras } from "../_lib/event-detail";
+import { eventDoc } from "../_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
+import { fieldsSection, tableSection, type ExportCell } from "@/lib/export/types";
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { canSeeEventMoney } from "@/lib/auth/roles";
@@ -151,6 +154,61 @@ export default async function EventSponsorsPage({
   );
   const goalRemaining = Math.round((goalTotal - totals.contracted) * 100) / 100;
 
+  // Money columns and totals only go in the download for people who see
+  // them on the page.
+  type Section = (typeof sections)[number];
+  type Assignment = { label: string; s: EventSponsor };
+  const itemMoney: { [header: string]: (x: Section) => ExportCell } = canSeeAmounts
+    ? {
+        "Target": (x) => targetByItem.get(x.item) ?? 0,
+        "Contracted": (x) => x.slots.reduce((acc, s) => acc + num(s.contract_value), 0),
+      }
+    : {};
+  const assignmentMoney: { [header: string]: (x: Assignment) => ExportCell } = canSeeAmounts
+    ? {
+        "Amount": ({ s }) => num(s.contract_value),
+        "Paid": ({ s }) => (s.paid_at ? fmtDateShort(s.paid_at.slice(0, 10)) : "Unpaid"),
+      }
+    : {};
+  const sponsorsDoc = eventDoc(event, "Sponsors", [
+    ...fieldsSection("Totals", [
+      ["Assignments", totals.slotCount],
+      ...(canSeeAmounts
+        ? ([
+            ["Fundraising goal", goalTotal],
+            ["Contracted", totals.contracted],
+            ...(goalTotal > 0
+              ? ([[goalRemaining > 0 ? "To go" : "Over goal", Math.abs(goalRemaining)]] as [
+                  string,
+                  number,
+                ][])
+              : []),
+            ["Paid", totals.paid],
+            ["Outstanding", totals.outstanding],
+          ] as [string, number][])
+        : []),
+    ]),
+    tableSection<Section>("Sponsorable items", sections, {
+      "Item": (x) => x.label,
+      "Custom": (x) => !isBuiltInSponsorItem(x.item),
+      "Sponsors": (x) => x.slots.length,
+      "Details": (x) => x.hint,
+      ...itemMoney,
+    }),
+    tableSection<Assignment>(
+      "Sponsors",
+      sections.flatMap((x) => x.slots.map((s) => ({ label: x.label, s }))),
+      {
+        "Item": (x) => x.label,
+        "Tier": ({ s }) => sponsorTierLabel(s.tier),
+        "Sponsor": ({ s }) => sponsorMap.get(s.sponsor_id) ?? "Unknown sponsor",
+        ...assignmentMoney,
+        "Notes": ({ s }) => s.notes,
+      },
+      "No sponsors assigned yet.",
+    ),
+  ]);
+
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
@@ -161,6 +219,7 @@ export default async function EventSponsorsPage({
           </div>
           <div className="flex items-center gap-2">
             <SortControl {...sort.control} />
+            <DownloadMenu doc={sponsorsDoc} />
             {canSeeAmounts && <SponsorableItemDialog eventId={event.id} />}
           </div>
         </div>

@@ -9,6 +9,8 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/auth/session";
 import { fmtDateShort } from "@/lib/format-utils";
 import { pickSort, type SortOption } from "@/lib/sort";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 
 type PendingGym = {
   id: string;
@@ -53,6 +55,26 @@ export default async function GymApprovalsPage({
   const sort = pickSort(sp.sort, sorts);
   const rows = sort.apply((gyms ?? []) as unknown as Row[]);
 
+  const gymsDoc: ExportDoc = {
+    title: "Pending gyms",
+    subtitle: `${rows.length} awaiting`,
+    filename: "pending-gyms",
+    sections: [
+      tableSection(
+        undefined,
+        rows,
+        {
+          "Gym": (g) => g.name,
+          "City": (g) => g.city,
+          "State": (g) => g.state,
+          "Submitted by": (g) => g.submitter?.full_name ?? g.submitter?.email,
+          "Submitted": (g) => fmtDateShort(g.created_at.slice(0, 10)),
+        },
+        "No gym submissions to review.",
+      ),
+    ],
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -62,7 +84,8 @@ export default async function GymApprovalsPage({
             {rows.length} awaiting
           </span>
         </CardTitle>
-        <CardAction>
+        <CardAction className="flex items-center gap-2">
+          <DownloadMenu doc={gymsDoc} />
           <SortControl {...sort.control} />
         </CardAction>
       </CardHeader>

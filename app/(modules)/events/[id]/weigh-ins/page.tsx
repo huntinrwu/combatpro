@@ -5,6 +5,9 @@ import { AlertTriangle, Scale } from "lucide-react";
 
 import { PrintButton } from "../_components/print-button";
 import { loadEventDetail } from "../_lib/event-detail";
+import { eventDoc } from "../_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
+import { fieldsSection, tableSection } from "@/lib/export/types";
 import { clearRosterWeighIn, recordRosterWeighIn } from "../fighters/actions";
 import { db } from "@/lib/db/client";
 import { fmtDateLong as fmtEventDate, fmtTime } from "@/lib/format-utils";
@@ -132,6 +135,35 @@ export default async function WeighInsPage({
   const underRows = rows.filter((r) => r.status === "under");
   const onRows = rows.filter((r) => r.status === "on");
 
+  const STATUS_TEXT = { on: "On weight", under: "Under", over: "Over weight", unknown: "" };
+  const weighInDoc = eventDoc(event, "Weigh-ins", [
+    ...(rows.length > 0
+      ? fieldsSection("Summary", [
+          ["Weighed", `${weighed} of ${rows.length}`],
+          ["On weight", onRows.length],
+          ["Under", underRows.length],
+          ["Over weight", overRows.length],
+        ])
+      : []),
+    tableSection(
+      "Weigh-in sheet",
+      rows,
+      {
+        "Fighter": (r) => r.name,
+        "Gym": (r) => r.gym,
+        "Bout": (r) => (r.bout ? (r.bout.order ?? "?") : "Not matched yet"),
+        "Target (lbs)": (r) => r.limit,
+        "Weigh-in (lbs)": (r) => r.actual,
+        "Over or under (lbs)": (r) =>
+          r.overage != null ? Math.round(r.overage * 10) / 10 : null,
+        "Status": (r) => STATUS_TEXT[r.status],
+        "Recorded": (r) => (r.at ? fmtTime(r.at) : null),
+        "Notes": (r) => r.notes,
+      },
+      "No fighters on this event yet.",
+    ),
+  ]);
+
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-2 print:hidden">
@@ -142,6 +174,7 @@ export default async function WeighInsPage({
         </div>
         <div className="flex items-center gap-2">
           <SortControl {...sort.control} />
+          <DownloadMenu doc={weighInDoc} />
           <PrintButton />
         </div>
       </div>

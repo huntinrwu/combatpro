@@ -8,6 +8,14 @@ import { db } from "@/lib/db/client";
 import { fmtDateShort as fmtEventDate } from "@/lib/format-utils";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { fileSlug } from "@/app/api/_lib/slug";
+import {
+  fieldsSection,
+  tableSection,
+  textSection,
+  type ExportDoc,
+} from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/form-field";
@@ -151,6 +159,55 @@ export default async function SponsorDetailPage({
   const slotSort = pickSort(sp.sort, slotSorts);
   const slotRows = slotSort.apply(sortedSlots);
 
+  // Deal amounts and payment status only for rows the viewer may see; the
+  // rest say "Private", as on screen. Totals are the already-filtered ones.
+  const exportDoc: ExportDoc = {
+    title: `Sponsor report — ${sponsor.name}`,
+    filename: `sponsor-report-${fileSlug(sponsor.name)}`,
+    sections: [
+      ...fieldsSection("Details", [
+        ["Sponsor name", sponsor.name],
+        ["Website", sponsor.website],
+        ["Contact name", sponsor.contact_name],
+        ["Contact email", sponsor.contact_email],
+        ["Contact phone", sponsor.contact_phone],
+      ]),
+      ...textSection("Notes", sponsor.notes),
+      ...fieldsSection("Totals", [
+        ["Events sponsored", eventIds.length],
+        ["Assignments", slotList.length],
+        ["Contracted", fmtMoney(totals.contracted)],
+        ["Paid", fmtMoney(totals.paid)],
+        ["Outstanding", fmtMoney(totals.outstanding)],
+        [
+          "Amounts cover",
+          isStaff
+            ? "All events (staff)"
+            : `${totals.slotCount} of ${slotList.length} assignments on events you promote`,
+        ],
+      ]),
+      tableSection(
+        "Event history",
+        slotRows,
+        {
+          "Event": (s) => eventMap.get(s.event_id)?.name ?? "Deleted event",
+          "Event date": (s) => {
+            const evt = eventMap.get(s.event_id);
+            return evt ? fmtEventDate(evt.event_date) : "";
+          },
+          "Tier": (s) => sponsorTierLabel(s.tier),
+          "Item": (s) =>
+            s.item_type === "custom" && s.slot_label
+              ? s.slot_label
+              : sponsorableItemLabel(s.item_type),
+          "Contract value ($)": (s) => (canSeeSlot(s) ? num(s.contract_value) : null),
+          "Payment status": (s) => (canSeeSlot(s) ? (s.paid_at ? "Paid" : "Due") : "Private"),
+        },
+        "Not attached to any events yet.",
+      ),
+    ],
+  };
+
   return (
     <>
       <Link
@@ -182,6 +239,7 @@ export default async function SponsorDetailPage({
             </a>
           )}
         </div>
+        <DownloadMenu doc={exportDoc} />
       </header>
 
       <div className="grid gap-6 lg:grid-cols-3">

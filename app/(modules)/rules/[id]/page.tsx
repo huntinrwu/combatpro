@@ -19,6 +19,15 @@ import { db } from "@/lib/db/client";
 import { fmtDateShortWithDay as fmtEventDate } from "@/lib/format-utils";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { fileSlug } from "@/app/api/_lib/slug";
+import { fmtDateTime } from "@/lib/format-utils";
+import {
+  fieldsSection,
+  tableSection,
+  textSection,
+  type ExportDoc,
+} from "@/lib/export/types";
 import { DetailRow } from "@/components/detail-row";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -129,6 +138,75 @@ export default async function RulesetDetailPage({
   const currentPdfUrl = currentVersion ? pdfUrls[0] : null;
   const historyUrls = currentVersion ? pdfUrls.slice(1) : pdfUrls;
 
+  // The ruleset as the page lays it out. The PDFs themselves are not part of
+  // it: the page links to those separately.
+  const exportDoc: ExportDoc = {
+    title: `Ruleset — ${ruleset.name}`,
+    subtitle: [
+      ruleset.sport,
+      comm ? `Commission: ${comm.abbreviation} — ${comm.name}` : null,
+      sb ? `Body: ${sb.abbreviation} — ${sb.name}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    filename: `ruleset-${fileSlug(ruleset.name)}`,
+    sections: [
+      ...fieldsSection("Details", [
+        ["Name", ruleset.name],
+        ["Default", ruleset.is_default ? true : null],
+        ["Sport", ruleset.sport],
+        ["Commission", comm ? `${comm.abbreviation} — ${comm.name}` : null],
+        ["Sanctioning body", sb ? `${sb.abbreviation} — ${sb.name}` : null],
+        ["Used by bouts", boutList.length],
+      ]),
+      ...fieldsSection("Current PDF", [
+        ["File", currentVersion ? (currentVersion.original_filename ?? "ruleset.pdf") : null],
+        ["Uploaded", currentVersion ? fmtDateTime(currentVersion.uploaded_at) : null],
+        ["Size", currentVersion ? fmtSize(currentVersion.file_size_bytes) : null],
+        ["Extraction error", currentVersion?.extraction_error],
+      ]),
+      ...fieldsSection("Rounds & scoring", [
+        ["Championship rounds", ruleset.rounds_championship],
+        ["Non-championship rounds", ruleset.rounds_non_championship],
+        ["Round length (min)", ruleset.round_length_minutes],
+        ["Rest (sec)", ruleset.rest_length_seconds],
+        ["Scoring", ruleset.scoring_mode?.replace(/_/g, " ")],
+        ["Weight allowance (lbs)", ruleset.weight_allowance_lbs],
+      ]),
+      ...fieldsSection("Rules toggles", [
+        ["Three-knockdown rule", ruleset.three_knockdown_rule],
+        ["Standing 8-count", ruleset.standing_eight_count],
+        ["Open scoring", ruleset.open_scoring],
+      ]),
+      ...textSection("Gloves", ruleset.glove_specs),
+      ...textSection("Wraps", ruleset.wraps_spec),
+      ...textSection("Protective gear", ruleset.protective_gear),
+      ...textSection("Notes", ruleset.notes),
+      ...(historyVersions.length > 0
+        ? [
+            tableSection("Version history", historyVersions, {
+              "File": (v) => v.original_filename ?? "ruleset.pdf",
+              "Uploaded": (v) => fmtDateTime(v.uploaded_at),
+              "Size": (v) => fmtSize(v.file_size_bytes),
+              "Extraction failed": (v) => Boolean(v.extraction_error),
+            }),
+          ]
+        : []),
+      tableSection(
+        "Bouts using this ruleset",
+        boutList,
+        {
+          "Red corner": (b) => b.red?.full_name ?? "TBD",
+          "Blue corner": (b) => b.blue?.full_name ?? "TBD",
+          "Event": (b) => b.event?.name ?? "(missing event)",
+          "Event date": (b) => (b.event ? fmtEventDate(b.event.event_date) : ""),
+          "Bout": (b) => b.bout_order,
+        },
+        "No bouts linked yet.",
+      ),
+    ],
+  };
+
   const backHref = comm
     ? `/registry/commissions/${comm.id}`
     : sb
@@ -189,15 +267,18 @@ export default async function RulesetDetailPage({
             </span>
           </div>
         </div>
-        {session?.isStaff && (
-          <ToastedForm action={deleteRuleset} confirm="Delete this ruleset and its files? This can&apos;t be undone.">
-            <input type="hidden" name="id" value={ruleset.id} />
-            <Button type="submit" variant="ghost" size="sm">
-              <Trash2 className="h-3.5 w-3.5" />
-              Delete ruleset
-            </Button>
-          </ToastedForm>
-        )}
+        <div className="flex items-center gap-2">
+          <DownloadMenu doc={exportDoc} />
+          {session?.isStaff && (
+            <ToastedForm action={deleteRuleset} confirm="Delete this ruleset and its files? This can&apos;t be undone.">
+              <input type="hidden" name="id" value={ruleset.id} />
+              <Button type="submit" variant="ghost" size="sm">
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete ruleset
+              </Button>
+            </ToastedForm>
+          )}
+        </div>
       </header>
 
       {currentVersion?.extraction_error && (

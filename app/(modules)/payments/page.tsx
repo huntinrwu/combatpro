@@ -5,6 +5,8 @@ import { db } from "@/lib/db/client";
 import { fmtDateShort as fmtEventDate } from "@/lib/format-utils";
 import { EVENT_STATUS_VARIANT as STATUS_VARIANT } from "@/lib/ui-config";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { fieldsSection, tableSection, type ExportDoc } from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { LedgerList, LedgerRow } from "@/components/ui/ledger-list";
 import { SortControl } from "@/components/sort-control";
@@ -161,6 +163,42 @@ export default async function PaymentsPage({
     sumPnL += r.pnl.net;
   }
 
+  // Every row and total here is already limited to the events whose money
+  // this viewer may see (the queries above are scoped by moneyEventIds).
+  const signedMoney = (n: number) => `${n < 0 ? "−" : ""}${fmtMoney(Math.abs(n))}`;
+  const exportDoc: ExportDoc = {
+    title: "Payments",
+    subtitle: "Per-event payout ledger",
+    filename: "payments",
+    sections: [
+      ...fieldsSection("Totals", [
+        ["Revenue", fmtMoney(sumRevenue)],
+        ["Expenses", fmtMoney(sumExpenses)],
+        ["Fighter payouts (net)", fmtMoney(sumNet)],
+        ["Net P&L", signedMoney(sumPnL)],
+        ["Gross purses", fmtMoney(sumGross)],
+        ["Corners paid", `${sumPaid} / ${sumCorners}`],
+      ]),
+      tableSection(
+        "Events",
+        rows,
+        {
+          "Event": (r) => r.event.name,
+          "Status": (r) => r.event.status,
+          "Date": (r) => fmtEventDate(r.event.event_date),
+          "Venue": (r) => r.event.venue,
+          "Revenue ($)": (r) => r.pnl.revenue,
+          "Costs ($)": (r) => r.pnl.expenses + r.pnl.purses,
+          "Net P&L ($)": (r) => r.pnl.net,
+          "Corners paid": (r) => r.paid,
+          "Corners": (r) => r.totalCorners,
+          "Purses set": (r) => r.purseCount,
+        },
+        "No events yet.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6">
@@ -170,6 +208,7 @@ export default async function PaymentsPage({
             <h1 className="font-heading text-3xl font-semibold tracking-tight">Payments</h1>
           </div>
           <div className="flex items-center gap-2">
+            <DownloadMenu doc={exportDoc} />
             <Button
               size="sm"
               variant="outline"

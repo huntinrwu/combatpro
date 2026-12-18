@@ -11,6 +11,8 @@ import { requireAdmin } from "@/lib/auth/session";
 import { ROLE_LABELS, type PlatformRole } from "@/lib/auth/roles";
 import { fmtDateShort } from "@/lib/format-utils";
 import { pickSort, type SortOption } from "@/lib/sort";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 
 type PendingGrant = {
   id: string;
@@ -52,6 +54,27 @@ export default async function AccessRequestsPage({
   const sort = pickSort(sp.sort, sorts);
   const rows = sort.apply((grants ?? []) as unknown as Row[]);
 
+  const requestsDoc: ExportDoc = {
+    title: "Pending role requests",
+    subtitle: `${rows.length} awaiting`,
+    filename: "pending-role-requests",
+    sections: [
+      tableSection(
+        undefined,
+        rows,
+        {
+          "Name": (r) => r.profile?.full_name ?? r.profile?.email ?? "Unknown user",
+          "Email": (r) => r.profile?.email,
+          "Role requested": (r) => ROLE_LABELS[r.role],
+          "Gym": (r) => r.gym?.name,
+          "Gym status": (r) => r.gym?.approval_status,
+          "Requested": (r) => fmtDateShort(r.requested_at.slice(0, 10)),
+        },
+        "Nothing to review right now.",
+      ),
+    ],
+  };
+
   return (
     <Card>
       <CardHeader>
@@ -61,7 +84,8 @@ export default async function AccessRequestsPage({
             {rows.length} awaiting
           </span>
         </CardTitle>
-        <CardAction>
+        <CardAction className="flex items-center gap-2">
+          <DownloadMenu doc={requestsDoc} />
           <SortControl {...sort.control} />
         </CardAction>
       </CardHeader>

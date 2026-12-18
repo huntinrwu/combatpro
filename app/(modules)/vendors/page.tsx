@@ -14,6 +14,8 @@ import { ToastedForm } from "@/components/forms/toasted-form";
 import { db } from "@/lib/db/client";
 import { fmtDateShort } from "@/lib/format-utils";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { fieldsSection, tableSection, type ExportDoc } from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { LedgerList, LedgerRow } from "@/components/ui/ledger-list";
 import { SortControl } from "@/components/sort-control";
@@ -124,6 +126,46 @@ export default async function VendorsPage({
 
   const totalSpend = enriched.reduce((s, e) => s + e.total, 0);
 
+  // Spend comes from the ledger lines loaded above, which are already limited
+  // to the events whose money this viewer may see.
+  const exportDoc: ExportDoc = {
+    title: "Vendors",
+    filename: "vendors",
+    sections: [
+      ...fieldsSection(undefined, [
+        ["Vendors", list.length],
+        ["Total spend", fmtMoney(totalSpend)],
+      ]),
+      tableSection(
+        undefined,
+        enriched,
+        {
+          "Vendor": (e) => e.vendor.name,
+          "Category": (e) => e.vendor.default_category,
+          "Contact": (e) => e.vendor.contact_name,
+          "Email": (e) => e.vendor.contact_email,
+          "Phone": (e) => e.vendor.contact_phone,
+          "Main payment method": (e) =>
+            e.dominantMethod ? paymentMethodLabel(e.dominantMethod) : null,
+          "Payment method mix": (e) =>
+            e.methodMix.length > 1
+              ? e.methodMix
+                  .map(
+                    ([m, amt]) =>
+                      `${paymentMethodLabel(m)}: ${e.total > 0 ? Math.round((amt / e.total) * 100) : 0}%`,
+                  )
+                  .join(", ")
+              : null,
+          "Last paid": (e) => (e.lastPaid ? fmtDateShort(e.lastPaid) : ""),
+          "Entries": (e) => e.entryCount,
+          "Events": (e) => e.eventCount,
+          "Total spend ($)": (e) => e.total,
+        },
+        "No vendors yet.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -145,6 +187,7 @@ export default async function VendorsPage({
         action={
           <div className="flex items-center gap-2">
             <SortControl {...sort.control} />
+            <DownloadMenu doc={exportDoc} />
             <VendorDialog />
           </div>
         }

@@ -13,12 +13,15 @@ import {
 import { AddFightersPanel, type FighterCandidate } from "./_components/add-fighters-panel";
 import { RemovedList } from "../_components/removed-list";
 import { loadEventDetail } from "../_lib/event-detail";
+import { eventDoc } from "../_lib/event-exports";
 import { db } from "@/lib/db/client";
 import { requireModuleAccess } from "@/lib/auth/session";
 import { canCreateEvents, canEditEvent } from "@/lib/auth/roles";
 import { CLEARANCE_STATUS_META } from "@/lib/ui-config";
 import { fighterProRecord, initials } from "@/lib/text-utils";
-import { ageFromDob } from "@/lib/format-utils";
+import { ageFromDob, fmtDateShort } from "@/lib/format-utils";
+import { DownloadMenu, type DownloadChoice } from "@/components/download-menu";
+import { tableSection, type ExportCell } from "@/lib/export/types";
 import { pickSort, type SortOption } from "@/lib/sort";
 import { weightClassesForSport } from "@/lib/weight-classes";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -254,6 +257,80 @@ export default async function EventFightersPage({
       sport: f.primary_sport,
     }));
 
+  // The roster as listed, in the order picked. Sign-ups are only offered to
+  // the people the page shows them to.
+  type Row = (typeof rows)[number];
+  const medicalColumn: { [header: string]: (r: Row) => ExportCell } = medicalsRequired
+    ? {
+        "Medical": (r) => (r.clearance ? CLEARANCE_STATUS_META[r.clearance.worstStatus].label : null),
+      }
+    : {};
+  const downloads: DownloadChoice[] = [
+    {
+      label: "Fighter roster",
+      doc: eventDoc(event, "Fighter roster", [
+        tableSection<Row>(
+          undefined,
+          rows,
+          {
+            "Fighter": (r) => r.entry.fighter?.full_name ?? "(missing fighter)",
+            "Nickname": (r) => r.entry.fighter?.nickname,
+            "Status": (r) => EVENT_FIGHTER_STATUS_LABELS[r.entry.status],
+            "Gym": (r) => (r.entry.fighter ? gymName(r.entry.fighter) : null),
+            "Sport": (r) => r.entry.fighter?.primary_sport,
+            "Gender": (r) => r.entry.fighter?.gender,
+            "Age": (r) => ageFromDob(r.entry.fighter?.date_of_birth),
+            "Competing as": (r) => (r.entry.competing_as === "pro" ? "Pro" : "Amateur"),
+            "Weight class": (r) => r.entry.weight_class,
+            "Target weight (lbs)": (r) =>
+              r.entry.target_weight_lbs != null ? num(r.entry.target_weight_lbs) : null,
+            "Walking weight (lbs)": (r) =>
+              r.entry.fighter?.walking_weight_lbs != null
+                ? num(r.entry.fighter.walking_weight_lbs)
+                : null,
+            "Pro record": (r) => (r.entry.fighter ? fighterProRecord(r.entry.fighter) : null),
+            "Amateur record": (r) =>
+              r.entry.fighter
+                ? `${r.entry.fighter.am_wins}-${r.entry.fighter.am_losses}-${r.entry.fighter.am_draws}`
+                : null,
+            "Bout": (r) => r.matchup?.number,
+            "Opponent": (r) =>
+              r.matchup
+                ? r.matchup.opponent
+                : r.entry.status === "withdrawn"
+                  ? "Not on the card"
+                  : "Needs an opponent",
+            ...medicalColumn,
+            "Notes": (r) => r.entry.notes,
+          },
+          "No fighters on this event yet.",
+        ),
+      ]),
+    },
+  ];
+  if (canEdit && signups) {
+    downloads.push({
+      label: "Public sign-ups",
+      doc: eventDoc(event, "Public sign-ups", [
+        tableSection(
+          undefined,
+          signups,
+          {
+            "Name": (s) => s.full_name,
+            "Email": (s) => s.email,
+            "Phone": (s) => s.phone,
+            "Gym": (s) => s.gym_name,
+            "Weight class": (s) => s.weight_class,
+            "Record": (s) => (s.wins != null ? `${s.wins}-${s.losses ?? 0}-${s.draws ?? 0}` : null),
+            "Additional info": (s) => s.additional_info,
+            "Signed up": (s) => fmtDateShort(s.created_at.slice(0, 10)),
+          },
+          "No one waiting.",
+        ),
+      ]),
+    });
+  }
+
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -279,8 +356,9 @@ export default async function EventFightersPage({
               <Users className="h-4 w-4" />
               Fighter roster ({roster.length})
             </CardTitle>
-            <CardAction>
+            <CardAction className="flex items-center gap-2">
               <SortControl {...sort.control} />
+              <DownloadMenu docs={downloads} />
             </CardAction>
           </CardHeader>
           <CardContent>

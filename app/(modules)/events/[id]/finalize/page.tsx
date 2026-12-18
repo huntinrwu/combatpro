@@ -14,6 +14,9 @@ import { fileAllFightReports, setEventStatus } from "./actions";
 import { declareBoutResult } from "../bouts/[boutId]/actions";
 import { markDocumentFiled } from "../bouts/[boutId]/document-actions";
 import { loadEventDetail } from "../_lib/event-detail";
+import { eventDoc } from "../_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
+import { fieldsSection, tableSection } from "@/lib/export/types";
 import { db } from "@/lib/db/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -80,6 +83,37 @@ export default async function EventFinalizePage({
   const eligibleForComplete =
     allDeclared && event.status !== "complete" && event.status !== "canceled";
 
+  const resultsDoc = eventDoc(event, "Results", [
+    ...fieldsSection("Summary", [
+      ["Event status", event.status === "complete" ? "Complete" : "Open"],
+      ["Results declared", `${declaredCount} of ${rows.length}`],
+      ["Reports filed", `${filedCount} of ${rows.length}`],
+    ]),
+    tableSection(
+      "Bouts",
+      rows,
+      {
+        "Bout": (b) => b.bout_order,
+        "Red corner": (b) => b.red?.full_name ?? "TBD",
+        "Blue corner": (b) => b.blue?.full_name ?? "TBD",
+        "Sport": (b) => b.sport,
+        "Weight class": (b) => b.weight_class,
+        "Rounds": (b) => (b.rounds ? `${b.rounds} x ${b.round_length_minutes ?? 3} min` : null),
+        "Result": (b) => (b.result ? "Declared" : "Pending"),
+        "Winner": (b) => winnerNameOf(b),
+        "Method": (b) =>
+          b.method
+            ? (BOUT_METHODS.find((m) => m.value === b.method)?.label ??
+              b.method.replace(/_/g, " "))
+            : null,
+        "Round": (b) => b.round_finished,
+        "Time": (b) => b.time_finished,
+        "Fight report": (b) => (b.reportFiled ? "Filed" : "Not filed"),
+      },
+      "No bouts on this card yet.",
+    ),
+  ]);
+
   return (
     <>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
@@ -96,12 +130,15 @@ export default async function EventFinalizePage({
             and close the event.
           </p>
         </div>
-        <Badge
-          variant={event.status === "complete" ? "secondary" : "default"}
-          className="capitalize"
-        >
-          {event.status}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge
+            variant={event.status === "complete" ? "secondary" : "default"}
+            className="capitalize"
+          >
+            {event.status}
+          </Badge>
+          <DownloadMenu doc={resultsDoc} />
+        </div>
       </div>
 
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -185,6 +222,21 @@ export default async function EventFinalizePage({
   );
 }
 
+// Who won, or how it ended when nobody did. Null until a result is declared.
+function winnerNameOf(bout: BoutRow): string | null {
+  return bout.result === "red"
+    ? bout.red?.full_name ?? "Red"
+    : bout.result === "blue"
+      ? bout.blue?.full_name ?? "Blue"
+      : bout.result === "draw"
+        ? "Draw"
+        : bout.result === "no_contest"
+          ? "No contest"
+          : bout.result === "exhibition"
+            ? NO_WINNER_LABEL
+            : null;
+}
+
 function BoutFinalizeRow({
   bout,
   eventId,
@@ -194,18 +246,7 @@ function BoutFinalizeRow({
   eventId: string;
   noWinnerFirst: boolean;
 }) {
-  const winnerName =
-    bout.result === "red"
-      ? bout.red?.full_name ?? "Red"
-      : bout.result === "blue"
-        ? bout.blue?.full_name ?? "Blue"
-        : bout.result === "draw"
-          ? "Draw"
-          : bout.result === "no_contest"
-            ? "No contest"
-            : bout.result === "exhibition"
-              ? NO_WINNER_LABEL
-              : null;
+  const winnerName = winnerNameOf(bout);
 
   return (
     <Card>

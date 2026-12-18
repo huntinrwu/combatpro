@@ -13,6 +13,8 @@ import { visibleEventIds } from "@/lib/auth/event-scope";
 import { canCreateEvents } from "@/lib/auth/roles";
 import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 import { KanbanBoard } from "@/components/views/kanban";
 import { CardGrid, CompactList, TableShell, TileGrid } from "@/components/views/containers";
 import { pickSort, type SortOption } from "@/lib/sort";
@@ -84,6 +86,31 @@ export default async function EventsListPage({
   const all = (events ?? []) as EventListRow[];
   const list = sort.apply(all);
 
+  // The same events the page lists, in the order shown.
+  const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const eventsDoc: ExportDoc = {
+    title: "Events",
+    filename: "events",
+    sections: [
+      tableSection(
+        undefined,
+        sortable ? list : all,
+        {
+          "Event": (e) => e.name,
+          "Promoter": (e) => e.promoter,
+          "Date": (e) => formatDate(e.event_date),
+          "Sport": (e) => capitalize(e.primary_sport),
+          "Type": (e) => (e.event_type ? EVENT_TYPE_LABELS[e.event_type] : null),
+          "Venue": (e) => e.venue,
+          "City": (e) => e.city,
+          "State": (e) => e.state,
+          "Status": (e) => capitalize(e.status),
+        },
+        "No events yet.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -94,6 +121,7 @@ export default async function EventsListPage({
         <div className="flex items-center gap-2">
           {sortable && <SortControl {...sort.control} />}
           <ViewSwitcher views={[...VIEWS]} current={view} />
+          {all.length > 0 && <DownloadMenu doc={eventsDoc} />}
           {canCreate && (
             <Button
               render={

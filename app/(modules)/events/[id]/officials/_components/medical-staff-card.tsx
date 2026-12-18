@@ -1,9 +1,12 @@
 import { Stethoscope, X } from "lucide-react";
 
 import { addMedicalStaff, removeMedicalStaff } from "../medical-actions";
+import { eventDoc } from "../../_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection } from "@/lib/export/types";
 import { db } from "@/lib/db/client";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ToastedForm } from "@/components/forms/toasted-form";
 
@@ -23,9 +26,12 @@ const ROLE_SUGGESTIONS = ["Fight doctor", "EMT", "Paramedic", "Nurse", "Ambulanc
 export async function MedicalStaffCard({
   eventId,
   canEdit,
+  event,
 }: {
   eventId: string;
   canEdit: boolean;
+  // Names the download; without it the card has no Download button.
+  event?: Parameters<typeof eventDoc>[0];
 }) {
   const { data, error } = await db()
     .from("event_medical_staff")
@@ -42,6 +48,20 @@ export async function MedicalStaffCard({
           <Stethoscope className="h-4 w-4" />
           Medical staff ({staff.length})
         </CardTitle>
+        {event && staff.length > 0 && (
+          <CardAction>
+            <DownloadMenu
+              doc={eventDoc(event, "Medical staff", [
+                tableSection(undefined, staff, {
+                  "Name": (s) => s.full_name,
+                  "Role": (s) => s.role,
+                  "Phone": (s) => s.phone,
+                  "Notes": (s) => s.notes,
+                }),
+              ])}
+            />
+          </CardAction>
+        )}
       </CardHeader>
       <CardContent className="space-y-3">
         {staff.length === 0 ? (

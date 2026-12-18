@@ -17,6 +17,8 @@ import { GymLogo } from "@/components/gym-logo";
 import { SortControl } from "@/components/sort-control";
 import { pickSort, type SortOption } from "@/lib/sort";
 import { COACH_ROLES, COACH_ROLE_LABELS, type Coach, type Gym } from "@/lib/db/types";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 
 type Search = { q?: string; role?: string; sort?: string };
 type CoachRow = Coach & {
@@ -83,6 +85,29 @@ export default async function CoachesPage({
         (c.gym?.name ?? "").toLowerCase().includes(needle)),
   );
 
+  // The people on screen, filtered and sorted as shown.
+  const coachesDoc: ExportDoc = {
+    title: "Coaches & owners",
+    subtitle: `${list.length} of ${all.length}${q || role ? " (filtered)" : ""}`,
+    filename: "coaches-and-owners",
+    sections: [
+      tableSection(
+        undefined,
+        list,
+        {
+          "Name": (c) => c.full_name,
+          "Role": (c) => (c.role ? COACH_ROLE_LABELS[c.role] : ""),
+          "Owner": (c) => c.is_owner,
+          "Also a fighter": (c) => Boolean(c.person?.fighters[0]),
+          "Gym": (c) => c.gym?.name,
+          "Email": (c) => c.contact_email,
+          "Phone": (c) => c.contact_phone,
+        },
+        "No one matches that search.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6">
@@ -119,6 +144,7 @@ export default async function CoachesPage({
               <Button size="sm" variant="ghost" render={<Link href="/coaches">Reset</Link>} />
             )}
             <SortControl {...sort.control} className="ml-auto" />
+            {list.length > 0 && <DownloadMenu doc={coachesDoc} />}
           </Form>
 
           {list.length === 0 ? (
