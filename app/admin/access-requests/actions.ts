@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyAccessDecision } from "@/lib/notify";
 import { revalidatePath } from "next/cache";
 
 import { createAdminClient } from "@/lib/supabase/server";
@@ -16,6 +17,7 @@ async function decide(id: string, status: "approved" | "rejected") {
       reviewed_by: reviewer.id,
     })
     .eq("id", id);
+  notifyAccessDecision(reviewer.id, id);
   revalidatePath("/admin/access-requests");
 }
 

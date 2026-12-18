@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Logo } from "@/components/logo";
+import { NotificationBell, useNotifications } from "@/components/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { PLATFORM_ROLES, ROLE_LABELS, type PlatformRole } from "@/lib/auth/roles";
 import { setViewAsRole } from "@/lib/auth/view-as";
@@ -86,6 +87,8 @@ export function Sidebar({
     setMobileOpen(false);
   }, [pathname]);
 
+  const bell = useNotifications(Boolean(user));
+
   // Public fan pages, control room, and auth-flow pages get their own chrome.
   if (
     pathname.startsWith("/e/") ||
@@ -116,6 +119,9 @@ export function Sidebar({
         aria-expanded={mobileOpen}
       >
         <Menu className="h-5 w-5" />
+        {bell.unread > 0 && (
+          <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-[var(--brand)] ring-2 ring-background" />
+        )}
       </button>
 
       {/* Backdrop dims the page behind the drawer. */}
@@ -191,6 +197,12 @@ export function Sidebar({
           >
             <ChevronsRight className="h-4 w-4" />
           </button>
+        )}
+
+        {user && (
+          <div className="mb-3 px-2">
+            <NotificationBell collapsed={iconOnly} {...bell} />
+          </div>
         )}
 
         {MODULE_SECTIONS.map((section) => {

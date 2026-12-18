@@ -351,7 +351,9 @@ export default function MatchBoardInner({
     const c = byId.get(id);
     if (!c) return null;
     const weight =
-      [c.weightClass, c.targetWeightLbs != null ? `${c.targetWeightLbs} lbs` : null]
+      [c.weightClass, c.targetWeightLbs != null
+        ? `${c.targetWeightLbs} lbs${c.weighedIn ? " weighed in" : ""}`
+        : null]
         .filter(Boolean)
         .join(" · ") || null;
     const notes = notesOf(c);

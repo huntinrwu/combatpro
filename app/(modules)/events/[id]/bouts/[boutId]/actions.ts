@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyBoutResult } from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
@@ -205,7 +206,7 @@ function revalidateBout(
 }
 
 export async function declareBoutResult(formData: FormData) {
-  await requireStaff();
+  const user = await requireStaff();
   const bout_id = formData.get("bout_id")?.toString();
   const event_id = formData.get("event_id")?.toString();
   const result = formData.get("result")?.toString() as BoutOutcome | undefined;
@@ -253,6 +254,7 @@ export async function declareBoutResult(formData: FormData) {
   await applyRecordDeltas(newDeltas, bout_class, 1);
 
   await syncFightRecordsForBout(bout_id);
+  notifyBoutResult(user.id, event_id, bout_id);
 
   revalidateBout(event_id, bout_id, [
     current.red_corner_fighter_id,

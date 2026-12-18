@@ -1,5 +1,11 @@
 "use server";
 
+import {
+  notifyRosterAdded,
+  notifyRosterRemoved,
+  notifyRosterStatus,
+  notifyWeighIn,
+} from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
@@ -88,10 +94,18 @@ export async function addEventFighters(formData: FormData) {
   }));
   if (rows.length === 0) throw new UserError("Those fighters no longer exist.");
 
-  const { error } = await supabase
+  // Only the rows that were really added come back, so nobody already on the
+  // roster is told again.
+  const { data: added, error } = await supabase
     .from("event_fighters")
-    .upsert(rows, { onConflict: "event_id,fighter_id", ignoreDuplicates: true });
+    .upsert(rows, { onConflict: "event_id,fighter_id", ignoreDuplicates: true })
+    .select("fighter_id");
   if (error) dbErr(error);
+  notifyRosterAdded(
+    user.id,
+    event_id,
+    ((added ?? []) as { fighter_id: string }[]).map((r) => r.fighter_id),
+  );
   done(event_id);
 }
 
@@ -145,7 +159,7 @@ export async function updateEventFighter(formData: FormData) {
   const event_id = orNull(formData.get("event_id"));
   const entry_id = orNull(formData.get("entry_id"));
   if (!event_id || !entry_id) throw new UserError("Missing fields.");
-  const { event } = await requireEventEditor(event_id);
+  const { user, event } = await requireEventEditor(event_id);
 
   const target_weight_lbs = parseTargetWeight(formData.get("target_weight_lbs"));
   // A class picked by hand wins; otherwise it follows the target weight.
@@ -153,11 +167,19 @@ export async function updateEventFighter(formData: FormData) {
     orNull(formData.get("weight_class")) ??
     (target_weight_lbs != null ? weightClassFor(event.primary_sport, target_weight_lbs) : null);
   const competing_as = formData.get("competing_as") === "pro" ? "pro" : "amateur";
+  const status = parseStatus(formData.get("status"));
+
+  const { data: before } = await db()
+    .from("event_fighters")
+    .select("status")
+    .eq("id", entry_id)
+    .eq("event_id", event_id)
+    .maybeSingle<{ status: EventFighterStatus }>();
 
   const { data, error } = await db()
     .from("event_fighters")
     .update({
-      status: parseStatus(formData.get("status")),
+      status,
       target_weight_lbs,
       weight_class,
       competing_as,
@@ -170,6 +192,9 @@ export async function updateEventFighter(formData: FormData) {
   if (error) dbErr(error);
 
   if (data) {
+    if (before && before.status !== status) {
+      notifyRosterStatus(user.id, event_id, data.fighter_id, status);
+    }
     await syncFighterWeightClass(data.fighter_id);
     revalidatePath(`/fighters/${data.fighter_id}`);
   }
@@ -219,7 +244,7 @@ export async function removeEventFighter(formData: FormData) {
   const event_id = orNull(formData.get("event_id"));
   const entry_id = orNull(formData.get("entry_id"));
   if (!event_id || !entry_id) throw new UserError("Missing fields.");
-  await requireEventEditor(event_id);
+  const { user } = await requireEventEditor(event_id);
 
   const supabase = db();
   const { data: entry } = await supabase
@@ -249,6 +274,7 @@ export async function removeEventFighter(formData: FormData) {
     .eq("event_id", event_id);
   if (error) dbErr(error);
 
+  notifyRosterRemoved(user.id, event_id, entry.fighter_id);
   await syncFighterWeightClass(entry.fighter_id);
   done(event_id);
 }
@@ -392,7 +418,7 @@ export async function acceptRegistration(formData: FormData) {
     revalidatePath("/fighters");
   }
 
-  const { error: rosterErr } = await supabase
+  const { data: added, error: rosterErr } = await supabase
     .from("event_fighters")
     .upsert(
       [
@@ -407,8 +433,10 @@ export async function acceptRegistration(formData: FormData) {
         },
       ],
       { onConflict: "event_id,fighter_id", ignoreDuplicates: true },
-    );
+    )
+    .select("fighter_id");
   if (rosterErr) dbErr(rosterErr);
+  if (added?.length) notifyRosterAdded(user.id, event_id, [fighter_id]);
 
   // What they told us at sign-up becomes the note for this event, unless
   // staff have already written one.
@@ -467,7 +495,7 @@ async function writeWeighIn(formData: FormData, clear: boolean) {
   const event_id = orNull(formData.get("event_id"));
   const fighter_id = orNull(formData.get("fighter_id"));
   if (!event_id || !fighter_id) throw new UserError("Missing fields.");
-  await requireEventEditor(event_id);
+  const { user } = await requireEventEditor(event_id);
 
   const lbs = clear ? null : toNum(formData.get("weigh_in_lbs"));
   if (!clear) {
@@ -480,6 +508,7 @@ async function writeWeighIn(formData: FormData, clear: boolean) {
     weigh_in_notes: clear ? null : orNull(formData.get("weigh_in_notes")),
   });
   if (!saved) throw new UserError("That fighter is no longer on this event.");
+  if (lbs != null) notifyWeighIn(user.id, event_id, { fighterId: fighter_id }, lbs);
   revalidatePath(`/events/${event_id}`, "layout");
 }
 

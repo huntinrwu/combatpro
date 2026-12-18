@@ -53,6 +53,7 @@ export async function generateMetadata({
 // Only what is fine to show the public: name, gym, target weight. No ages,
 // contact details or medical information.
 type RosterRow = Pick<EventRosterEntry, "id" | "fighter_id" | "target_weight_lbs"> & {
+  weigh_in_lbs: number | string | null;
   fighter:
     | (Pick<Fighter, "full_name" | "gym" | "gym_id"> & {
         gym_ref: Pick<Gym, "name" | "logo_url"> | null;
@@ -86,7 +87,7 @@ export default async function PublicLineupPage({
     supabase
       .from("event_fighters")
       .select(
-        "id, fighter_id, target_weight_lbs, fighter:fighters(full_name, gym, gym_id, gym_ref:gyms(name, logo_url))",
+        "id, fighter_id, target_weight_lbs, weigh_in_lbs, fighter:fighters(full_name, gym, gym_id, gym_ref:gyms(name, logo_url))",
       )
       .eq("event_id", event.id)
       .neq("status", "withdrawn"),
@@ -107,7 +108,13 @@ export default async function PublicLineupPage({
       name: r.fighter!.full_name,
       gym: (r.fighter!.gym_id ? r.fighter!.gym_ref?.name : r.fighter!.gym) ?? null,
       gymLogo: (r.fighter!.gym_id ? r.fighter!.gym_ref?.logo_url : null) ?? null,
-      lbs: r.target_weight_lbs != null ? num(r.target_weight_lbs) : null,
+      // The official weigh-in once there is one; the target weight until then.
+      lbs:
+        r.weigh_in_lbs != null
+          ? num(r.weigh_in_lbs)
+          : r.target_weight_lbs != null
+            ? num(r.target_weight_lbs)
+            : null,
     }))
     // Lightest first; fighters with no target weight yet go last.
     .sort((a, b) => (a.lbs ?? 9999) - (b.lbs ?? 9999) || a.name.localeCompare(b.name));

@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyFightRecordSubmitted, notifyFightRecordsReviewed } from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -102,6 +103,7 @@ export async function submitFightRecord(formData: FormData) {
 
   const { error } = await db().from("fight_records").insert(payload);
   if (error) dbErr(error);
+  notifyFightRecordSubmitted(user.id, fighter_id, opponent_name);
 
   await reconcileConfidence(fighter_id, opponent_name, fight_date);
 
@@ -148,8 +150,17 @@ export async function updateFightRecord(formData: FormData) {
     notes: str(formData.get("notes")),
   };
 
+  const { data: before } = await db()
+    .from("fight_records")
+    .select("confidence, submitted_by")
+    .eq("id", id)
+    .maybeSingle<{ confidence: FightConfidence; submitted_by: string | null }>();
+
   const { error } = await db().from("fight_records").update(payload).eq("id", id);
   if (error) dbErr(error);
+  if (before && before.confidence !== confidence && (confidence === "verified" || confidence === "disputed")) {
+    notifyFightRecordsReviewed(staff.id, fighter_id, confidence, [opponent_name], [before.submitted_by]);
+  }
 
   // Re-reconcile in case opponent/date changed.
   await reconcileConfidence(fighter_id, opponent_name, fight_date);
@@ -217,6 +228,22 @@ export async function saveFightRecords(input: {
   });
 
   const supabase = db();
+  // What each fight was before, to tell the fighter about the ones that
+  // become verified or disputed here.
+  const existingIds = rows.map((r) => r.id).filter((x): x is string => Boolean(x));
+  const { data: beforeRows } = existingIds.length
+    ? await supabase
+        .from("fight_records")
+        .select("id, confidence, submitted_by")
+        .in("id", existingIds)
+        .eq("fighter_id", fighterId)
+    : { data: [] };
+  const beforeById = new Map(
+    ((beforeRows ?? []) as { id: string; confidence: FightConfidence; submitted_by: string | null }[]).map(
+      (r) => [r.id, r],
+    ),
+  );
+
   const inserts = rows
     .filter((r) => !r.id)
     .map((r) => ({ ...r.fields, fighter_id: fighterId, submitted_by: staff.id }));
@@ -234,6 +261,20 @@ export async function saveFightRecords(input: {
   ]);
   const failed = results.find((r) => r.error);
   if (failed?.error) dbErr(failed.error);
+
+  for (const outcome of ["verified", "disputed"] as const) {
+    const changed = rows.filter((r) => {
+      const was = r.id ? beforeById.get(r.id) : undefined;
+      return was && was.confidence !== outcome && r.fields.confidence === outcome;
+    });
+    notifyFightRecordsReviewed(
+      staff.id,
+      fighterId,
+      outcome,
+      changed.map((r) => r.fields.opponent_name),
+      changed.map((r) => beforeById.get(r.id!)?.submitted_by ?? null),
+    );
+  }
 
   revalidatePath(`/fighters/${fighterId}`);
 }

@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyAssignment } from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
@@ -190,11 +191,12 @@ export async function addAssignment(fd: FormData) {
     .from("user_assignments")
     .upsert({ ...row, created_by: reviewer.id }, { onConflict: "user_id,kind,target_id" });
   if (error) throw new UserError("Could not save the assignment.");
+  notifyAssignment(reviewer.id, row.user_id, row.kind, row.target_id, true);
   revalidatePath("/admin/users");
 }
 
 export async function removeAssignment(fd: FormData) {
-  await requireStaff();
+  const reviewer = await requireStaff();
   const row = readAssignment(fd);
   const { error } = await createAdminClient()
     .from("user_assignments")
@@ -203,5 +205,6 @@ export async function removeAssignment(fd: FormData) {
     .eq("kind", row.kind)
     .eq("target_id", row.target_id);
   if (error) throw new UserError("Could not remove the assignment.");
+  notifyAssignment(reviewer.id, row.user_id, row.kind, row.target_id, false);
   revalidatePath("/admin/users");
 }

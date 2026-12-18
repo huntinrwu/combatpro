@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyStaffReview, notifySubmissionDecision } from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -64,6 +65,7 @@ export async function submitPromotion(formData: FormData) {
       submitted_at: new Date().toISOString(),
     });
   if (error) dbErr(error);
+  notifyStaffReview(user.id, "promotion", payload.name ?? "A promotion", "/promotions");
   revalidatePath("/promotions");
   redirect("/promotions?submitted=1");
 }
@@ -98,6 +100,7 @@ export async function setPromotionStatus(formData: FormData) {
     })
     .eq("id", id);
   if (error) dbErr(error);
+  notifySubmissionDecision(staff.id, "promotions", id, status === "approved");
   revalidatePath("/promotions");
   revalidatePath(`/promotions/${id}`);
 }

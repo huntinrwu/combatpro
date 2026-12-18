@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyMedicalRecord } from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
@@ -27,7 +28,7 @@ function addMonthsISO(iso: string, months: number): string {
 }
 
 export async function addMedicalRecord(formData: FormData) {
-  await requireStaff();
+  const user = await requireStaff();
   const fighter_id = formData.get("fighter_id")?.toString();
   if (!fighter_id) throw new UserError("Fighter is required.");
 
@@ -54,6 +55,12 @@ export async function addMedicalRecord(formData: FormData) {
 
   const { error } = await db().from("fighter_medical_records").insert(payload);
   if (error) dbErr(error);
+  notifyMedicalRecord(
+    user.id,
+    fighter_id,
+    MEDICAL_RECORD_KINDS.find((k) => k.value === kind)?.label ?? "A medical record",
+    expires_on,
+  );
 
   revalidatePath(`/fighters/${fighter_id}`);
   revalidatePath("/medical");

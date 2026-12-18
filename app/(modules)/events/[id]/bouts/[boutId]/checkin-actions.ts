@@ -1,5 +1,6 @@
 "use server";
 
+import { notifyClearedToFight, notifyMedicalClearance, notifyWeighIn } from "@/lib/notify";
 import { UserError } from "@/lib/user-error";
 import { revalidatePath } from "next/cache";
 
@@ -60,7 +61,7 @@ async function saveWeighIn(bout_id: string, corner: Corner, patch: WeighInPatch)
 }
 
 export async function recordWeighIn(formData: FormData) {
-  await requireStaff();
+  const user = await requireStaff();
   const bout_id = formData.get("bout_id")?.toString();
   const event_id = formData.get("event_id")?.toString();
   const corner = requireCorner(formData.get("corner"));
@@ -76,6 +77,7 @@ export async function recordWeighIn(formData: FormData) {
     weigh_in_at: new Date().toISOString(),
     weigh_in_notes,
   });
+  notifyWeighIn(user.id, event_id, { boutId: bout_id, corner }, weigh_in_lbs);
   revalidate(event_id, bout_id);
 }
 
@@ -96,7 +98,7 @@ export async function clearWeighIn(formData: FormData) {
 }
 
 export async function toggleMedicalClearance(formData: FormData) {
-  await requireStaff();
+  const user = await requireStaff();
   const bout_id = formData.get("bout_id")?.toString();
   const event_id = formData.get("event_id")?.toString();
   const corner = requireCorner(formData.get("corner"));
@@ -109,11 +111,12 @@ export async function toggleMedicalClearance(formData: FormData) {
     medical_cleared_at: currentlyCleared ? null : new Date().toISOString(),
     medical_notes: currentlyCleared ? null : medical_notes,
   });
+  notifyMedicalClearance(user.id, event_id, { boutId: bout_id, corner }, !currentlyCleared);
   revalidate(event_id, bout_id);
 }
 
 export async function toggleClearedToFight(formData: FormData) {
-  await requireStaff();
+  const user = await requireStaff();
   const bout_id = formData.get("bout_id")?.toString();
   const event_id = formData.get("event_id")?.toString();
   const corner = requireCorner(formData.get("corner"));
@@ -127,5 +130,6 @@ export async function toggleClearedToFight(formData: FormData) {
     cleared_to_fight_at: currentlyCleared ? null : new Date().toISOString(),
     override_reason: currentlyCleared ? null : override_reason,
   });
+  notifyClearedToFight(user.id, event_id, { boutId: bout_id, corner }, !currentlyCleared);
   revalidate(event_id, bout_id);
 }
