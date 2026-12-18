@@ -499,6 +499,8 @@ function compareBy(key: MatchKey, a: Candidate, b: Candidate): number {
 // Pairings the board never makes by itself. A matchmaker can still drag two
 // such fighters together; the pairing is then flagged.
 function neverAuto(a: Candidate, b: Candidate): string | null {
+  // Only an official weight is safe to match on: a target is a promise.
+  if (!a.weighedIn || !b.weighedIn) return "not weighed in";
   // A fighter with no gender on file is never paired automatically: guessing
   // could put a man against a woman.
   if (!a.gender || !b.gender) return "gender not set";
@@ -522,7 +524,8 @@ function nearMissRules(s: MatchmakingSettings): MatchmakingSettings {
   return { ...s, maxWeightGapLbs: s.maxWeightGapLbs * 2, allowSameGym: true };
 }
 
-// Set the fights in one go. Either way the event's rules are followed, near
+// Set the fights in one go. Only fighters who have weighed in are paired;
+// the rest are left unpaired. Either way the event's rules are followed, near
 // misses are flagged by the board, and anyone without a sensible opponent is
 // left unpaired rather than thrown into a bad fight.
 //
@@ -597,6 +600,9 @@ export function arrangeFighters(
 // Everything a matchmaker should look at before booking these two.
 export function pairFlags(a: Candidate, b: Candidate, s: MatchmakingSettings): string[] {
   const flags: string[] = [];
+  if (!a.weighedIn && !b.weighedIn) flags.push("Neither has weighed in");
+  else if (!a.weighedIn) flags.push(`${a.name} has not weighed in`);
+  else if (!b.weighedIn) flags.push(`${b.name} has not weighed in`);
   if (!a.gender || !b.gender) flags.push("Gender not set");
   else if (a.gender !== b.gender) flags.push("Different gender");
   if (a.age != null && b.age != null && a.age < ADULT_AGE !== b.age < ADULT_AGE) {

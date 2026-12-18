@@ -202,13 +202,15 @@ export default function MatchBoardInner({
   function autoMatch() {
     const before = board;
     const booked = new Set(board.pairs.filter((p) => p[0] && p[1]).flat());
-    const { pairs: added } = arrangeFighters(
-      candidates.filter((c) => !booked.has(c.id)),
-      settings,
-    );
+    const open = candidates.filter((c) => !booked.has(c.id));
+    const { pairs: added } = arrangeFighters(open, settings);
     setPicked(null);
     if (added.length === 0) {
-      toast("No new bouts. No one left can be matched within the rules.");
+      toast(
+        open.filter((c) => c.weighedIn).length < 2
+          ? "No new bouts. Fighters are only paired once they have weighed in."
+          : "No new bouts. No one left can be matched within the rules.",
+      );
       return;
     }
     const matched = new Set(added.flat());
@@ -410,12 +412,15 @@ export default function MatchBoardInner({
         <div className="truncate text-xs text-muted-foreground">
           {[c.gender === "female" ? "Female" : c.gender === "male" ? "Male" : null, c.age != null ? `age ${c.age}` : null, weight].filter(Boolean).join(" · ") ||
             "No details yet"}
-          {/* Without these the fighter is never auto-matched, so say so. */}
+          {/* Without these (and a weigh-in) the fighter is never auto-matched, so say so. */}
           {!c.gender && (
             <span className="ml-1.5 text-amber-700 dark:text-amber-400">No gender set</span>
           )}
           {!weight && (
             <span className="ml-1.5 text-amber-700 dark:text-amber-400">No weight set</span>
+          )}
+          {!c.weighedIn && (
+            <span className="ml-1.5 text-amber-700 dark:text-amber-400">Not weighed in</span>
           )}
         </div>
         <div className="truncate text-xs text-muted-foreground">
@@ -568,10 +573,11 @@ export default function MatchBoardInner({
           )}
         </div>
         <p className="mt-1.5 text-xs text-muted-foreground">
-          Auto-match pairs the fighters who have no opponent yet, within the rules for this event,
-          then pairs near misses and flags them. Bouts already here are left alone. The other
-          buttons redo the whole board: they sort fighters in the order you pick and pair
-          neighbours, still within the rules. Anyone without a sensible opponent is left unpaired. Drag a
+          Auto-match pairs the fighters who have weighed in and have no opponent yet, within the
+          rules for this event, then pairs near misses and flags them. Bouts already here are left
+          alone. The other buttons redo the whole board: they sort fighters in the order you pick
+          and pair neighbours, still within the rules. Anyone who has not weighed in, or has no
+          sensible opponent, is left unpaired. Drag a
           fighter to move them (or tap one, then tap where they should go), and drag the handle on
           the left to move a bout up or down.
           {canEdit &&
