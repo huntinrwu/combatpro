@@ -3,6 +3,8 @@ import { ArrowUpRight, ShieldCheck } from "lucide-react";
 
 import { db } from "@/lib/db/client";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
@@ -75,6 +77,25 @@ export default async function SbIndexPage({
 
   const all = (bodies ?? []) as SbCard[];
   const list = sort.apply(all);
+  const exportDoc: ExportDoc = {
+    title: "Sanctioning bodies",
+    filename: "sanctioning-bodies",
+    sections: [
+      tableSection(
+        undefined,
+        list,
+        {
+          "Abbreviation": (b) => b.abbreviation,
+          "Name": (b) => b.name,
+          "Scope": (b) => b.scope,
+          "Sports": (b) => b.sports.join(", "),
+          "Upcoming events": (b) => (eventCounts.get(b.id) ?? ZERO_COUNTS).upcoming,
+          "Total events": (b) => (eventCounts.get(b.id) ?? ZERO_COUNTS).total,
+        },
+        "No approved sanctioning bodies yet.",
+      ),
+    ],
+  };
   // Kanban columns keep their usual order whatever the sort.
   const scopeOrder = [...new Set(all.map((b) => b.scope))];
 
@@ -93,6 +114,7 @@ export default async function SbIndexPage({
         <div className="flex items-center gap-2">
           <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
+          <DownloadMenu doc={exportDoc} size="default" />
         </div>
       </header>
 

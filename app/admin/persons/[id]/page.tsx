@@ -7,6 +7,8 @@ import {
   adminUpdateOfficial,
   adminUpdatePerson,
 } from "./actions";
+import { fileSlug } from "@/app/api/_lib/slug";
+import { DownloadMenu } from "@/components/download-menu";
 import { FormField } from "@/components/form-field";
 import { PersonNoBadge } from "@/components/person-no-badge";
 import { PersonBasicFields } from "@/components/forms/person-basic-fields";
@@ -18,7 +20,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { createAdminClient } from "@/lib/supabase/server";
-import { fmtPersonNo } from "@/lib/format-utils";
+import { fmtDateShort, fmtPersonNo } from "@/lib/format-utils";
+import { fieldsSection, textSection, type ExportDoc } from "@/lib/export/types";
 import { cmToFeetIn, cmToIn } from "@/lib/units";
 import { OFFICIAL_ROLES, SPORTS, STANCES } from "@/lib/db/types";
 import type { Fighter, Gym, Official, Person } from "@/lib/db/types";
@@ -64,6 +67,92 @@ export default async function AdminPersonDetailPage({
   const isMerged = Boolean(person.merged_into_person_id);
   const mergedIntoNo = mergedInto?.person_no ?? null;
 
+  // What the cards below show: the person, then any linked records.
+  const cap = (s: string | null | undefined) =>
+    s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  const dob = (d: string | null) => (d ? fmtDateShort(d.slice(0, 10)) : null);
+  const height = cmToFeetIn(fighter?.height_cm);
+  const reach = cmToIn(fighter?.reach_cm);
+  const fighterGym = fighter?.gym_id ? gymList.find((g) => g.id === fighter.gym_id) : null;
+  const reportDoc: ExportDoc = {
+    title: `Person report — ${person.full_name}`,
+    subtitle: fmtPersonNo(person.person_no),
+    filename: `person-report-${fileSlug(person.full_name)}`,
+    sections: [
+      ...fieldsSection("Person record", [
+        ["ID", fmtPersonNo(person.person_no)],
+        ["Full name", person.full_name],
+        ["Email", person.email],
+        ["Phone", person.phone],
+        ["Hometown", person.hometown],
+        ["Nationality", person.nationality],
+        ["Date of birth", dob(person.date_of_birth)],
+        ["Has account", Boolean(person.auth_user_id)],
+        [
+          "Merged into",
+          isMerged ? (mergedIntoNo != null ? fmtPersonNo(mergedIntoNo) : "Merged") : null,
+        ],
+      ]),
+      ...textSection("Person notes", person.notes),
+      ...(fighter
+        ? [
+            ...fieldsSection("Fighter record", [
+              ["Full name", fighter.full_name],
+              ["Nickname", fighter.nickname],
+              ["Primary sport", cap(fighter.primary_sport)],
+              ["Weight class", fighter.weight_class],
+              [
+                "Gym",
+                fighterGym
+                  ? `${fighterGym.name}${
+                      fighterGym.city
+                        ? ` — ${fighterGym.city}${fighterGym.state ? `, ${fighterGym.state}` : ""}`
+                        : ""
+                    }`
+                  : null,
+              ],
+              ["Stance", cap(fighter.stance)],
+              ["Date of birth", dob(fighter.date_of_birth)],
+              ["Height", height ? `${height.feet} ft ${height.inches} in` : null],
+              ["Reach", reach != null ? `${Math.round(reach)} in` : null],
+              [
+                "Walking weight",
+                fighter.walking_weight_lbs != null ? `${fighter.walking_weight_lbs} lbs` : null,
+              ],
+              ["Hometown", fighter.hometown],
+              ["Nationality", fighter.nationality],
+              ["Contact email", fighter.contact_email],
+              ["Contact phone", fighter.contact_phone],
+              [
+                "Pro record (W-L-D)",
+                `${fighter.pro_wins ?? 0}-${fighter.pro_losses ?? 0}-${fighter.pro_draws ?? 0}`,
+              ],
+              [
+                "Amateur record (W-L-D)",
+                `${fighter.am_wins ?? 0}-${fighter.am_losses ?? 0}-${fighter.am_draws ?? 0}`,
+              ],
+            ]),
+            ...textSection("Fighter notes", fighter.notes),
+          ]
+        : []),
+      ...(official
+        ? [
+            ...fieldsSection("Officiating record", [
+              ["Full name", official.full_name],
+              ["Roles", official.roles.map(cap).join(", ")],
+              ["Home state", official.home_state],
+              ["Available for assignments", official.is_active],
+              ["Contact email", official.contact_email],
+              ["Contact phone", official.contact_phone],
+              ["Sports", (official.sports ?? []).join(", ")],
+              ["Certifications", (official.certifications ?? []).join(", ")],
+            ]),
+            ...textSection("Official notes", official.notes),
+          ]
+        : []),
+    ],
+  };
+
   return (
     <>
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -77,6 +166,7 @@ export default async function AdminPersonDetailPage({
             </Link>
           }
         />
+        <DownloadMenu doc={reportDoc} />
       </div>
 
       <header className="mb-8">

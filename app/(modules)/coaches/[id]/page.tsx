@@ -15,6 +15,9 @@ import { PersonRoleNav } from "@/components/person-role-nav";
 import { SortControl } from "@/components/sort-control";
 import { pickSort, type SortOption } from "@/lib/sort";
 import { COACH_ROLE_LABELS, type Coach, type Fighter, type Gym } from "@/lib/db/types";
+import { DownloadMenu } from "@/components/download-menu";
+import { fileSlug } from "@/app/api/_lib/slug";
+import { fieldsSection, tableSection, textSection, type ExportDoc } from "@/lib/export/types";
 
 type CoachProfile = Coach & {
   gym: Pick<Gym, "id" | "name" | "city" | "state" | "logo_url"> | null;
@@ -86,6 +89,44 @@ export default async function CoachProfilePage({
     (others ?? []) as Pick<Coach, "id" | "full_name" | "role" | "is_owner">[],
   );
 
+  // The download mirrors the cards below.
+  const roleText = [coach.role ? COACH_ROLE_LABELS[coach.role] : null, coach.is_owner ? "Owner" : null]
+    .filter(Boolean)
+    .join(" & ");
+  const reportDoc: ExportDoc = {
+    title: `Coach report — ${coach.full_name}`,
+    subtitle: [roleText, coach.gym?.name].filter(Boolean).join(" · ") || undefined,
+    filename: `coach-report-${fileSlug(coach.full_name)}`,
+    sections: [
+      ...fieldsSection("Details", [
+        ["Name", coach.full_name],
+        ["Role", roleText],
+        ["Gym", coach.gym?.name],
+        ["Gym location", coach.gym ? [coach.gym.city, coach.gym.state].filter(Boolean).join(", ") : null],
+        ["Email", coach.contact_email],
+        ["Phone", coach.contact_phone],
+      ]),
+      ...textSection("Notes", coach.notes),
+      ...(fighter
+        ? fieldsSection("Also a fighter", [
+            ["Sport", fighter.primary_sport.charAt(0).toUpperCase() + fighter.primary_sport.slice(1)],
+            ["Weight class", fighter.weight_class],
+            ["Pro record (W-L-D)", `${fighter.pro_wins}-${fighter.pro_losses}-${fighter.pro_draws}`],
+            ["Amateur record (W-L-D)", `${fighter.am_wins}-${fighter.am_losses}-${fighter.am_draws}`],
+          ])
+        : []),
+      ...(colleagues.length > 0
+        ? [
+            tableSection(`Also at ${coach.gym?.name ?? "this gym"}`, colleagues, {
+              "Name": (c) => c.full_name,
+              "Role": (c) => (c.role ? COACH_ROLE_LABELS[c.role] : ""),
+              "Owner": (c) => c.is_owner,
+            }),
+          ]
+        : []),
+    ],
+  };
+
   return (
     <>
       <PersonRoleNav
@@ -118,18 +159,21 @@ export default async function CoachProfilePage({
             </Link>
           )}
         </div>
-        {session?.isStaff && coach.gym && (
-          <Button
-            size="sm"
-            variant="outline"
-            render={
-              <Link href={`/gyms/${coach.gym.id}/edit#people`}>
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </Link>
-            }
-          />
-        )}
+        <div className="flex items-center gap-2">
+          <DownloadMenu doc={reportDoc} />
+          {session?.isStaff && coach.gym && (
+            <Button
+              size="sm"
+              variant="outline"
+              render={
+                <Link href={`/gyms/${coach.gym.id}/edit#people`}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </Link>
+              }
+            />
+          )}
+        </div>
       </header>
 
       <div className="grid gap-6 md:grid-cols-2">

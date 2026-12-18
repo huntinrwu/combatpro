@@ -4,6 +4,7 @@ import { UserPlus, X } from "lucide-react";
 import { addAssignment, removeAssignment, updateUserAccess } from "./actions";
 import { AccessFields } from "./_components/access-fields";
 import { AddUserForm } from "./_components/add-user-form";
+import { DownloadMenu } from "@/components/download-menu";
 import { ToastedForm } from "@/components/forms/toasted-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import {
 } from "@/lib/auth/assignments";
 import { ROLE_LABELS, type PlatformRole } from "@/lib/auth/roles";
 import { pickSort, type SortOption } from "@/lib/sort";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 
 type UserRow = {
   id: string;
@@ -107,6 +109,65 @@ export default async function AdminUsersPage({
       (u) => !q || u.email.toLowerCase().includes(q) || (u.full_name ?? "").toLowerCase().includes(q),
     );
 
+  const pendingOf = (u: UserRow) =>
+    u.grants.filter((g) => g.status === "pending").map((g) => g.role);
+  // Team members see everything, so they have nothing to assign.
+  const kindsFor = (u: UserRow) => {
+    const mine = assigned.get(u.id);
+    const roles = approved(u);
+    return assignmentsReady && levelOf(u) === "none"
+      ? ASSIGNMENT_KINDS.filter(
+          (k) => (mine?.[k].length ?? 0) > 0 || roles.some((r) => KINDS_FOR_ROLE[r] === k),
+        )
+      : [];
+  };
+
+  // The list as shown: same rows, same order, no passwords.
+  const usersDoc: ExportDoc = {
+    title: "User accounts",
+    subtitle: [`${rows.length} shown`, sp.q?.trim() ? `Search: "${sp.q.trim()}"` : null]
+      .filter(Boolean)
+      .join(" · "),
+    filename: "user-accounts",
+    sections: [
+      tableSection(
+        undefined,
+        rows,
+        {
+          "Name": (u) => u.full_name ?? u.email,
+          "Email": (u) => u.email,
+          "Staff": (u) => u.is_staff || u.is_admin,
+          "Admin": (u) => u.is_admin,
+          "Roles": (u) => approved(u).map((r) => ROLE_LABELS[r]).join(", "),
+          "Requested roles": (u) => {
+            const pending = pendingOf(u);
+            // Staff who aren't admins only see the count for team members.
+            return !me.isAdmin && levelOf(u) !== "none"
+              ? pending.length || null
+              : pending.map((r) => ROLE_LABELS[r]).join(", ");
+          },
+          "Assigned to": (u) =>
+            kindsFor(u)
+              .map((k) => {
+                const names = (assigned.get(u.id)?.[k] ?? []).map(
+                  (id) => options[k].find((o) => o.id === id)?.name ?? "Removed item",
+                );
+                return names.length ? `${ASSIGNMENT_LABELS[k]}: ${names.join(", ")}` : null;
+              })
+              .filter(Boolean)
+              .join("; "),
+          "Status": (u) =>
+            levelOf(u) !== "none" || approved(u).length > 0
+              ? "Active"
+              : pendingOf(u).length > 0
+                ? "Requested"
+                : "No access",
+        },
+        "No users found.",
+      ),
+    ],
+  };
+
   return (
     <div className="space-y-6">
       <Card collapsible={false}>
@@ -129,7 +190,8 @@ export default async function AdminUsersPage({
               {rows.length} shown
             </span>
           </CardTitle>
-          <CardAction>
+          <CardAction className="flex items-center gap-2">
+            <DownloadMenu doc={usersDoc} />
             <SortControl {...sort.control} />
           </CardAction>
         </CardHeader>
@@ -144,18 +206,10 @@ export default async function AdminUsersPage({
             <ul className="divide-y divide-border/60">
               {rows.map((u) => {
                 const roles = approved(u);
-                const pending = u.grants.filter((g) => g.status === "pending").map((g) => g.role);
+                const pending = pendingOf(u);
                 const level = levelOf(u);
                 const mine = assigned.get(u.id);
-                // Team members see everything, so they have nothing to assign.
-                const kinds =
-                  assignmentsReady && level === "none"
-                    ? ASSIGNMENT_KINDS.filter(
-                        (k) =>
-                          (mine?.[k].length ?? 0) > 0 ||
-                          roles.some((r) => KINDS_FOR_ROLE[r] === k),
-                      )
-                    : [];
+                const kinds = kindsFor(u);
                 // Staff who aren't admins can't change team members.
                 const locked = !me.isAdmin && level !== "none";
                 return (

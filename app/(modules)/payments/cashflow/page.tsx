@@ -4,6 +4,9 @@ import { ArrowLeft, Flame, LineChart, Store, TrendingDown, TrendingUp } from "lu
 import { CashFlowBarChart, HBarBreakdown } from "../_components/bar-chart";
 import { db } from "@/lib/db/client";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { fmtDateShort } from "@/lib/format-utils";
+import { fieldsSection, tableSection, type ExportDoc } from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SortControl } from "@/components/sort-control";
@@ -232,6 +235,71 @@ export default async function CashFlowPage({
   const sort = pickSort(sp.sort, sorts);
   const eventRows = sort.apply(topEvents);
 
+  // Everything here comes from `inRange`, which is already limited to the
+  // chosen range and to the events whose money this viewer may see.
+  const signedMoney = (n: number) => `${n < 0 ? "−" : ""}${fmtMoney(Math.abs(n))}`;
+  const amountColumn = { "Amount ($)": (r: { label: string; amount: number }) => r.amount };
+  const exportDoc: ExportDoc = {
+    title: "Cash flow",
+    subtitle:
+      range === "all"
+        ? RANGE_LABEL[range]
+        : `${RANGE_LABEL[range]} · ${fmtDateShort(sinceIso)} to ${fmtDateShort(today)}`,
+    filename: `cash-flow-${range}`,
+    sections: [
+      ...fieldsSection("Summary", [
+        ["Range", RANGE_LABEL[range]],
+        ["In", fmtMoney(revenue)],
+        ["Out", fmtMoney(expense)],
+        ["Net", signedMoney(revenue - expense)],
+        ["Weekly burn (average)", fmtMoney(weeklyBurn)],
+        ["In per week (average)", fmtMoney(weeklyIn)],
+        ["Net per week (average)", signedMoney(netPerWeek)],
+      ]),
+      tableSection("Money in vs out", buckets, {
+        "Period starting": (b) => b.label,
+        "In ($)": (b) => b.revenue,
+        "Out ($)": (b) => b.expense,
+        "Net ($)": (b) => b.revenue - b.expense,
+      }),
+      tableSection(
+        "Expenses by category",
+        expenseRows,
+        { "Category": (r) => r.label, ...amountColumn },
+        "No expenses in this range.",
+      ),
+      tableSection(
+        "Revenue by category",
+        revenueRows,
+        { "Category": (r) => r.label, ...amountColumn },
+        "No revenue in this range.",
+      ),
+      tableSection(
+        "Top vendors",
+        vendorRows,
+        { "Vendor": (r) => r.label, ...amountColumn },
+        "No vendor-tagged expenses yet.",
+      ),
+      tableSection(
+        "Expenses by payment method",
+        paymentRows,
+        { "Payment method": (r) => r.label, ...amountColumn },
+        "No payment methods captured yet.",
+      ),
+      ...(eventRows.length > 0
+        ? [
+            tableSection("Events driving spend", eventRows, {
+              "Event": (r) => r.event.name,
+              "Event date": (r) => fmtDateShort(r.event.event_date),
+              "Revenue ($)": (r) => r.revenue,
+              "Spend ($)": (r) => r.expense,
+              "Net ($)": (r) => r.net,
+            }),
+          ]
+        : []),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -267,6 +335,7 @@ export default async function CashFlowPage({
               </Link>
             ))}
           </div>
+          <DownloadMenu doc={exportDoc} />
           <Button
             variant="outline"
             size="sm"

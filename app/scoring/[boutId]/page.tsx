@@ -6,8 +6,11 @@ import { ArrowLeft, Tv } from "lucide-react";
 import { submitScorecard } from "./actions";
 import { loadScoringBout, type ScoringJudge } from "./load-scoring-bout";
 import { db } from "@/lib/db/client";
+import { fileSlug } from "@/app/api/_lib/slug";
+import { DownloadMenu } from "@/components/download-menu";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import type { BoutScorecard } from "@/lib/db/types";
@@ -74,6 +77,37 @@ export default async function JudgeScoringPage({
   const activeRound = roundParam ? Number.parseInt(roundParam, 10) || nextRound : nextRound;
   const existingCard = cards.find((c) => c.round_number === activeRound);
   const totals = judgeTotalsFor(cards);
+
+  // This judge's own card as tabled below, with the totals as the last row.
+  const redLabel = bout.redName ?? "Red";
+  const blueLabel = bout.blueName ?? "Blue";
+  const scorecardDoc: ExportDoc = {
+    title: `Scorecard — ${redLabel} vs ${blueLabel}`,
+    subtitle: `Judge: ${judgeName} · ${cards.length} of ${totalRounds} rounds scored`,
+    filename: `scorecard-${fileSlug(`${redLabel} vs ${blueLabel}`)}-${fileSlug(judgeName)}`,
+    sections: [
+      tableSection(
+        undefined,
+        [
+          ...cards.map((c) => ({
+            round: String(c.round_number),
+            red: c.red_score,
+            blue: c.blue_score,
+            kdRed: c.knockdowns_red as number | null,
+            kdBlue: c.knockdowns_blue as number | null,
+          })),
+          { round: "Total", red: totals.red, blue: totals.blue, kdRed: null, kdBlue: null },
+        ],
+        {
+          "Round": (r) => r.round,
+          [`Red (${redLabel})`]: (r) => r.red,
+          [`Blue (${blueLabel})`]: (r) => r.blue,
+          "Knockdowns red": (r) => r.kdRed,
+          "Knockdowns blue": (r) => r.kdBlue,
+        },
+      ),
+    ],
+  };
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6">
@@ -178,6 +212,11 @@ export default async function JudgeScoringPage({
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Your scorecard</CardTitle>
+          {cards.length > 0 && (
+            <CardAction>
+              <DownloadMenu doc={scorecardDoc} />
+            </CardAction>
+          )}
         </CardHeader>
         <CardContent>
           {cards.length === 0 ? (

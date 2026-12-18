@@ -5,6 +5,10 @@ import { notFound } from "next/navigation";
 import { FinancialsCard } from "../_components/financials-card";
 import { FinancialsExportButton } from "../_components/financials-export-button";
 import { loadEventDetail } from "../_lib/event-detail";
+import { eventDoc } from "../_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
+import { fieldsSection, tableSection } from "@/lib/export/types";
+import { fmtDateShort } from "@/lib/format-utils";
 import { db } from "@/lib/db/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,6 +19,7 @@ import {
   fmtMoney,
   ledgerCategoryLabel,
   num,
+  paymentMethodLabel,
   purseBreakdown,
   type LedgerEntry,
   type Vendor,
@@ -37,7 +42,7 @@ export default async function EventFinancialsTabPage({
     db().from("vendors").select("id, name").order("name"),
   ]);
   if (!detail || !canSeeEventMoney(detail.event, viewer)) notFound();
-  const { bouts, purses: allPurseRows, ledger: entries } = detail;
+  const { event, bouts, purses: allPurseRows, ledger: entries } = detail;
 
   let payoutGross = 0;
   let payoutNet = 0;
@@ -67,6 +72,45 @@ export default async function EventFinancialsTabPage({
   ];
   const sort = pickSort(sp.sort, sorts);
 
+  // Everyone who reaches this page sees all of it, so the download is the
+  // whole page: both ledgers in the order picked, then the two summaries.
+  const sortedEntries = sort.apply(entries);
+  const ledgerSection = (type: LedgerEntry["entry_type"]) => {
+    const isRevenue = type === "revenue";
+    return tableSection(
+      isRevenue ? "Revenue" : "Expenses",
+      sortedEntries.filter((e) => e.entry_type === type),
+      {
+        "Name": (e) => e.label,
+        "Category": (e) => ledgerCategoryLabel(e),
+        "Subcategory": (e) => e.subcategory,
+        "Payment method": (e) => paymentMethodLabel(e.payment_method),
+        "Vendor": (e) => (e.vendor_id ? vendorNames.get(e.vendor_id) : null),
+        [isRevenue ? "Received" : "Paid"]: (e) =>
+          e.received_at ? fmtDateShort(e.received_at) : null,
+        "Reference": (e) => e.reference,
+        "Notes": (e) => e.notes,
+        "Amount": (e) => num(e.amount),
+      },
+      `No ${isRevenue ? "revenue" : "expense"} entries yet.`,
+    );
+  };
+  const financialsDoc = eventDoc(event, "Financials", [
+    ...fieldsSection("Event P&L", [
+      ["Revenue", pnl.revenue],
+      ["Expenses", pnl.expenses],
+      ["Fighter purses (net)", pnl.purses],
+      ["Net", pnl.net],
+    ]),
+    ...fieldsSection("Payouts", [
+      ["Gross purses", payoutGross],
+      ["Net to fighters", payoutNet],
+      ["Paid", `${paidCorners} of ${totalCorners} corners`],
+    ]),
+    ledgerSection("revenue"),
+    ledgerSection("expense"),
+  ]);
+
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="lg:col-span-2 space-y-4">
@@ -78,12 +122,13 @@ export default async function EventFinancialsTabPage({
           <div className="flex items-center gap-2">
             <SortControl {...sort.control} />
             <FinancialsExportButton eventId={id} />
+            <DownloadMenu doc={financialsDoc} />
           </div>
         </div>
 
         <FinancialsCard
           eventId={id}
-          entries={sort.apply(entries)}
+          entries={sortedEntries}
           vendors={(vendors ?? []) as Pick<Vendor, "id" | "name">[]}
         />
       </div>

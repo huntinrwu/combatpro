@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { BookOpen, ExternalLink } from "lucide-react";
 
 import { loadEvent } from "../_lib/event-detail";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { eventDoc } from "../_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { fieldsSection, textSection } from "@/lib/export/types";
 import { requireModuleAccess } from "@/lib/auth/session";
 
 export default async function EventRegulatoryTabPage({
@@ -17,6 +20,26 @@ export default async function EventRegulatoryTabPage({
   if (!detail) notFound();
   const { event, commission, sanctioningBody: body } = detail;
 
+  const regulatoryDoc = eventDoc(event, "Regulatory", [
+    ...fieldsSection("Regulatory bodies", [
+      [
+        "Commission",
+        commission
+          ? `${commission.abbreviation} — ${commission.name} (${commission.jurisdiction})`
+          : "No commission assigned",
+      ],
+      ["Commission website", commission?.website],
+      [
+        "Sanctioning body",
+        body ? `${body.abbreviation} — ${body.name}` : "No sanctioning body assigned",
+      ],
+      ["Sanctioning body scope", body?.scope],
+      ["Sanctioning body website", body?.website],
+      ["Promoter", event.promoter],
+    ]),
+    ...textSection("Private notes", event.notes),
+  ]);
+
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
@@ -25,6 +48,9 @@ export default async function EventRegulatoryTabPage({
             <BookOpen className="h-4 w-4" />
             Regulatory bodies
           </CardTitle>
+          <CardAction>
+            <DownloadMenu doc={regulatoryDoc} />
+          </CardAction>
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
           <div>

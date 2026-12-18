@@ -3,6 +3,7 @@ import { Gavel, KeyRound, Swords, UserCircle } from "lucide-react";
 
 import { updateMyFighter, updateMyOfficial, updateMyPerson } from "./actions";
 import { PasswordForm } from "./_components/password-form";
+import { DownloadMenu } from "@/components/download-menu";
 import { FormField } from "@/components/form-field";
 import { PersonNoBadge } from "@/components/person-no-badge";
 import { PersonBasicFields } from "@/components/forms/person-basic-fields";
@@ -16,6 +17,8 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { createAdminClient } from "@/lib/supabase/server";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
+import { fmtDateShort, fmtPersonNo } from "@/lib/format-utils";
+import { fieldsSection, type ExportDoc } from "@/lib/export/types";
 import { cmToFeetIn, cmToIn } from "@/lib/units";
 import type {
   Fighter,
@@ -108,6 +111,73 @@ export default async function MyProfilePage() {
 
   const gymList = (gyms ?? []) as Pick<Gym, "id" | "name" | "city" | "state">[];
 
+  // What the cards below show, and nothing else (no password, no staff notes).
+  const cap = (s: string | null | undefined) =>
+    s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  const height = cmToFeetIn(fighter?.height_cm);
+  const reach = cmToIn(fighter?.reach_cm);
+  const myGym = fighter?.gym_id ? gymList.find((g) => g.id === fighter.gym_id) : null;
+  const profileDoc: ExportDoc = {
+    title: "My profile",
+    subtitle: [person?.full_name, person ? fmtPersonNo(person.person_no) : null]
+      .filter(Boolean)
+      .join(" · "),
+    filename: "my-profile",
+    sections: [
+      ...(person
+        ? fieldsSection("Personal info", [
+            ["ID", fmtPersonNo(person.person_no)],
+            ["Full name", person.full_name],
+            ["Email", person.email],
+            ["Phone", person.phone],
+            ["Hometown", person.hometown],
+            ["Nationality", person.nationality],
+            [
+              "Date of birth",
+              person.date_of_birth ? fmtDateShort(person.date_of_birth.slice(0, 10)) : null,
+            ],
+          ])
+        : []),
+      ...(fighter
+        ? fieldsSection("Fighter profile", [
+            ["Nickname", fighter.nickname],
+            ["Primary sport", cap(fighter.primary_sport)],
+            [
+              "Gym",
+              myGym
+                ? `${myGym.name}${
+                    myGym.city ? ` — ${myGym.city}${myGym.state ? `, ${myGym.state}` : ""}` : ""
+                  }`
+                : null,
+            ],
+            ["Weight class", fighter.weight_class],
+            ["Stance", cap(fighter.stance)],
+            ["Height", height ? `${height.feet} ft ${height.inches} in` : null],
+            ["Reach", reach != null ? `${Math.round(reach)} in` : null],
+            [
+              "Walking weight",
+              fighter.walking_weight_lbs != null ? `${fighter.walking_weight_lbs} lbs` : null,
+            ],
+            ["Contact email", fighter.contact_email],
+            ["Contact phone", fighter.contact_phone],
+            ["Hometown", fighter.hometown],
+            ["Nationality", fighter.nationality],
+          ])
+        : []),
+      ...(official
+        ? fieldsSection("Officiating profile", [
+            ["Roles", official.roles.map(cap).join(", ")],
+            ["Home state", official.home_state],
+            ["Available for assignments", official.is_active],
+            ["Contact email", official.contact_email],
+            ["Contact phone", official.contact_phone],
+            ["Sports", official.sports.join(", ")],
+            ["Certifications", official.certifications.join(", ")],
+          ])
+        : []),
+    ],
+  };
+
   return (
     <>
       <header className="mb-8">
@@ -117,6 +187,9 @@ export default async function MyProfilePage() {
           </h1>
           {person?.person_no != null && (
             <PersonNoBadge no={person.person_no} />
+          )}
+          {profileDoc.sections.length > 0 && (
+            <DownloadMenu doc={profileDoc} className="ml-auto" />
           )}
         </div>
         <p className="mt-2 text-sm text-muted-foreground">

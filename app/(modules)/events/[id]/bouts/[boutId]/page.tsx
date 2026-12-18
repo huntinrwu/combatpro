@@ -21,6 +21,17 @@ import { RulesetCard } from "./_components/ruleset-card";
 import { ScorecardsSummary } from "./_components/scorecards-summary";
 import { setBoutScoring } from "../../../actions";
 import { loadEventDetail } from "../../_lib/event-detail";
+import { eventDoc } from "../../_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
+import {
+  fieldsSection,
+  tableSection,
+  textSection,
+  type ExportCell,
+  type ExportSection,
+} from "@/lib/export/types";
+import { fmtDateTime, fmtTime } from "@/lib/format-utils";
+import { CLEARANCE_STATUS_META } from "@/lib/ui-config";
 import { db } from "@/lib/db/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,12 +39,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { NativeSelect } from "@/components/ui/native-select";
 import { weightClassFor, weightClassMatch } from "@/lib/weight-classes";
 import {
+  BOUT_DOCUMENT_KINDS,
   BOUT_METHODS,
   DEFAULT_SCORING_MODE,
   EVENT_ROLE_LABELS,
+  NO_WINNER_LABEL,
   SCORING_MODES,
+  cornermanRoleLabel,
   fighterClearanceSummary,
+  purseBreakdown,
   suggestResultFromScorecards,
+  weighInStatus,
   type BoutCornerman,
   type BoutDocument,
   type BoutScorecard,
@@ -192,6 +208,166 @@ export default async function BoutDetailPage({
         ? blue?.full_name ?? "Blue corner"
         : null;
 
+  // The bout report: each card on this page, top to bottom. Purses are left
+  // out for anyone the page hides them from.
+  const showMoney = canSeeEventMoney(event, viewer);
+  const corners = [
+    { corner: "Red", fighter: red, check: boutChecks.red ?? null, clearance: redClearance },
+    { corner: "Blue", fighter: blue, check: boutChecks.blue ?? null, clearance: blueClearance },
+  ];
+  type CornerRow = (typeof corners)[number];
+  const WEIGH_TEXT = { on: "On contract", under: "Under contract", over: "Over contract", unknown: "" };
+  const medicalColumns: { [header: string]: (c: CornerRow) => ExportCell } = medicalsRequired
+    ? {
+        "Medical records": (c) =>
+          c.fighter && c.clearance ? CLEARANCE_STATUS_META[c.clearance.worstStatus].label : null,
+        "Medical clearance": (c) =>
+          c.check?.medical_cleared_at
+            ? `Cleared at ${fmtTime(c.check.medical_cleared_at)}`
+            : "Awaiting ringside doctor",
+        "Medical notes": (c) => c.check?.medical_notes,
+      }
+    : {};
+  const cardList = (documents ?? []) as BoutDocument[];
+  const cornermenList = (cornermen ?? []) as BoutCornerman[];
+  const purseOf = (corner: "red" | "blue") => boutPurses.find((p) => p.corner === corner) ?? null;
+  const scoreSections: ExportSection[] = [];
+  if (scored && judges.length > 0) {
+    const cardsOf = (officialId: string) => cards.filter((c) => c.judge_official_id === officialId);
+    scoreSections.push(
+      tableSection("Judges' scorecards", judges, {
+        "Judge": (j) => j.full_name,
+        "Rounds scored": (j) => `${cardsOf(j.official_id).length} of ${totalRounds}`,
+        "Red total": (j) => cardsOf(j.official_id).reduce((s, c) => s + c.red_score, 0),
+        "Blue total": (j) => cardsOf(j.official_id).reduce((s, c) => s + c.blue_score, 0),
+      }),
+    );
+    if (cards.length > 0) {
+      scoreSections.push({
+        type: "table",
+        title: "Round by round (red – blue)",
+        columns: ["Round", ...judges.map((j) => j.full_name), "Knockdowns (red / blue)"],
+        rows: Array.from({ length: totalRounds }, (_, i) => {
+          const round = i + 1;
+          const rowCards = judges.map((j) =>
+            cardsOf(j.official_id).find((c) => c.round_number === round),
+          );
+          const kdRed = rowCards.reduce((m, c) => Math.max(m, c?.knockdowns_red ?? 0), 0);
+          const kdBlue = rowCards.reduce((m, c) => Math.max(m, c?.knockdowns_blue ?? 0), 0);
+          return [
+            round,
+            ...rowCards.map((c) => (c ? `${c.red_score} – ${c.blue_score}` : null)),
+            kdRed || kdBlue ? `${kdRed} / ${kdBlue}` : null,
+          ];
+        }),
+      });
+    }
+  }
+  const boutReportDoc = eventDoc(event, `Bout ${bout.bout_order ?? ""} report`.replace("  ", " "), [
+    ...fieldsSection("Bout", [
+      ["Red corner", red?.full_name ?? "TBD"],
+      ["Blue corner", blue?.full_name ?? "TBD"],
+      ["Sport", bout.sport],
+      ["Class", bout.bout_class === "pro" ? "Pro" : "Amateur"],
+      ["Weight class", bout.weight_class],
+      ["Contracted weight (lbs)", bout.contracted_weight_lbs],
+      ["Rounds", bout.rounds ? `${bout.rounds} x ${bout.round_length_minutes ?? 3} min` : null],
+      ["Scoring", bout.scoring_mode ? bout.scoring_mode.replace(/_/g, " ") : null],
+      ["Ruleset", currentRuleset?.name],
+      ["Status", isDone ? "Result declared" : isLive ? "Live" : null],
+    ]),
+    ...fieldsSection("Officials", [
+      ...[...officialsCardOrder, "judge" as const].map((role): [string, string | null] => {
+        const list = rosterByRole.get(role) ?? [];
+        return [EVENT_ROLE_LABELS[role], list.length ? list.map((o) => o.full_name).join(", ") : null];
+      }),
+    ]),
+    tableSection<CornerRow>("Fighter check-in", corners, {
+      "Corner": (c) => c.corner,
+      "Fighter": (c) => c.fighter?.full_name ?? "TBD",
+      "Check-in": (c) =>
+        c.check?.checked_in_at
+          ? `Checked in at ${fmtTime(c.check.checked_in_at)}`
+          : "Not yet checked in",
+      "Weigh-in (lbs)": (c) => c.check?.weigh_in_lbs,
+      "Weigh-in status": (c) =>
+        WEIGH_TEXT[weighInStatus(bout.contracted_weight_lbs, c.check?.weigh_in_lbs ?? null)],
+      "Weighed at": (c) => (c.check?.weigh_in_at ? fmtTime(c.check.weigh_in_at) : null),
+      "Weigh-in notes": (c) => c.check?.weigh_in_notes,
+      ...medicalColumns,
+      "Cleared to fight": (c) =>
+        c.check?.cleared_to_fight
+          ? c.check.cleared_to_fight_at
+            ? `Signed off at ${fmtTime(c.check.cleared_to_fight_at)}`
+            : "Yes"
+          : "No",
+      "Override reason": (c) => c.check?.override_reason,
+    }),
+    ...scoreSections,
+    ...fieldsSection("Result", [
+      [
+        "Result",
+        bout.result === "draw"
+          ? "Draw"
+          : bout.result === "no_contest"
+            ? "No contest"
+            : bout.result === "exhibition"
+              ? NO_WINNER_LABEL
+              : winnerName
+                ? `Winner: ${winnerName}`
+                : null,
+      ],
+      ["Method", isDone && bout.result !== "exhibition" ? declaredMethodLabel : null],
+      ["Round", bout.round_finished ? `${bout.round_finished} of ${totalRounds}` : null],
+      ["Time", bout.time_finished],
+    ]),
+    ...textSection("Result notes", bout.notes),
+    tableSection("Sanctioning documents", BOUT_DOCUMENT_KINDS, {
+      "Document": (k) => k.label,
+      "Status": (k) => (cardList.some((d) => d.kind === k.value) ? "Filed" : "Not filed"),
+      "Filed": (k) => {
+        const d = cardList.find((x) => x.kind === k.value);
+        return d ? fmtDateTime(d.filed_at) : null;
+      },
+      "Filed with": (k) => cardList.find((x) => x.kind === k.value)?.filed_with,
+      "Filed by": (k) => cardList.find((x) => x.kind === k.value)?.filed_by,
+      "Reference": (k) => cardList.find((x) => x.kind === k.value)?.reference,
+      "Notes": (k) => cardList.find((x) => x.kind === k.value)?.notes,
+    }),
+    ...(showMoney
+      ? [
+          tableSection("Purses & payouts", ["red", "blue"] as const, {
+            "Corner": (c) => (c === "red" ? "Red" : "Blue"),
+            "Fighter": (c) => (c === "red" ? red : blue)?.full_name ?? "TBD",
+            "Gross purse": (c) => purseBreakdown(purseOf(c)).gross,
+            "Manager %": (c) => purseBreakdown(purseOf(c)).managerPct,
+            "Manager": (c) => purseBreakdown(purseOf(c)).managerAmount,
+            "Sanctioning fee": (c) => purseBreakdown(purseOf(c)).sanctioningFee,
+            "Tax withholding": (c) => purseBreakdown(purseOf(c)).taxWithholding,
+            "Other deductions": (c) => purseBreakdown(purseOf(c)).otherDeductions,
+            "Other deductions note": (c) => purseOf(c)?.other_deductions_note,
+            "Net to fighter": (c) => purseBreakdown(purseOf(c)).net,
+            "Paid": (c) => {
+              const paidAt = purseOf(c)?.paid_at;
+              return paidAt ? fmtDateTime(paidAt) : "Unpaid";
+            },
+            "Notes": (c) => purseOf(c)?.notes,
+          }),
+        ]
+      : []),
+    tableSection(
+      "Cornermen",
+      [...cornermenList.filter((c) => c.corner === "red"), ...cornermenList.filter((c) => c.corner === "blue")],
+      {
+        "Corner": (c) => (c.corner === "red" ? "Red" : "Blue"),
+        "Name": (c) => c.name,
+        "Role": (c) => cornermanRoleLabel(c.role),
+        "Notes": (c) => c.notes,
+      },
+      "No cornermen yet.",
+    ),
+  ]);
+
   return (
     <>
       <header className="mb-6">
@@ -226,6 +402,7 @@ export default async function BoutDetailPage({
           >
             {bout.bout_class === "pro" ? "Pro" : "Amateur"}
           </Badge>
+          <DownloadMenu doc={boutReportDoc} label="Bout report" className="ml-auto" />
         </div>
       </header>
 
@@ -434,14 +611,14 @@ export default async function BoutDetailPage({
           <DocumentsCard
             boutId={bout.id}
             eventId={event.id}
-            documents={(documents ?? []) as BoutDocument[]}
+            documents={cardList}
             sanctioningBodyName={detail.sanctioningBody?.name ?? null}
             resultDeclared={isDone}
           />
         </CardContent>
       </Card>
 
-      {canSeeEventMoney(event, viewer) && (
+      {showMoney && (
       <Card className="mb-6">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -472,7 +649,7 @@ export default async function BoutDetailPage({
           <CornermenCard
             boutId={bout.id}
             eventId={event.id}
-            cornermen={(cornermen ?? []) as BoutCornerman[]}
+            cornermen={cornermenList}
           />
         </CardContent>
       </Card>

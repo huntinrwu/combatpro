@@ -15,6 +15,10 @@ import { pickSort, type SortOption } from "@/lib/sort";
 import { weightClassesForSport } from "@/lib/weight-classes";
 import { COACH_ROLE_LABELS, type Bout, type Coach, type EventRow, type Fighter, type Gym } from "@/lib/db/types";
 import { GymLogo } from "@/components/gym-logo";
+import { DownloadMenu } from "@/components/download-menu";
+import { fileSlug } from "@/app/api/_lib/slug";
+import { fieldsSection, tableSection, textSection, type ExportDoc } from "@/lib/export/types";
+import { fighterRosterColumns } from "../../fighters/_lib/fighter-exports";
 
 type UpcomingRow = {
   bout_id: string;
@@ -150,6 +154,61 @@ export default async function GymDetailPage({
   const upcomingSort = pickSort(sp.sort3, upcomingSorts);
   const upcomingList = upcomingSort.apply(upcoming);
 
+  // The download mirrors the cards below, each list in the order shown.
+  const reportDoc: ExportDoc = {
+    title: `Gym report — ${gym.name}`,
+    subtitle: [gym.city, gym.state].filter(Boolean).join(", ") || undefined,
+    filename: `gym-report-${fileSlug(gym.name)}`,
+    sections: [
+      ...fieldsSection("Details", [
+        ["Name", gym.name],
+        ["Owner(s)", owners.join(", ")],
+        ["Head coach(es)", headCoaches.join(", ")],
+        ["City", gym.city],
+        ["State", gym.state],
+        ["Country", gym.country],
+        ["Website", gym.website],
+        ["Email", gym.contact_email],
+        ["Phone", gym.contact_phone],
+        ["Fighters on roster", rosterList.length],
+        ["Upcoming bouts", upcoming.length],
+      ]),
+      ...textSection("Notes", gym.notes),
+      tableSection(
+        "Coaches & owners",
+        coachList,
+        {
+          "Name": (c) => c.full_name,
+          "Role": (c) => (c.role ? COACH_ROLE_LABELS[c.role] : ""),
+          "Owner": (c) => c.is_owner,
+          "Also a fighter": (c) => Boolean(c.person?.fighters[0]),
+          "Email": (c) => c.contact_email,
+          "Phone": (c) => c.contact_phone,
+        },
+        "No coaches or owners listed yet.",
+      ),
+      tableSection(
+        "Roster",
+        sortedRoster,
+        fighterRosterColumns<RosterRow>(),
+        "No fighters registered to this gym yet.",
+      ),
+      tableSection(
+        "Upcoming bouts",
+        upcomingList,
+        {
+          "Fighter": (u) => u.fighter_name,
+          "Corner": (u) => (u.corner === "red" ? "Red" : "Blue"),
+          "Event": (u) => u.event.name,
+          "Date": (u) => fmtEventDate(u.event.event_date),
+          "Venue": (u) => u.event.venue,
+          "Bout": (u) => u.bout_order,
+        },
+        "No upcoming bouts for anyone on this roster.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-8 flex flex-wrap items-start justify-between gap-3">
@@ -176,18 +235,21 @@ export default async function GymDetailPage({
           </div>
           </div>
         </div>
-        {session?.isStaff && (
-          <Button
-            size="sm"
-            variant="outline"
-            render={
-              <Link href={`/gyms/${gym.id}/edit`}>
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </Link>
-            }
-          />
-        )}
+        <div className="flex items-center gap-2">
+          <DownloadMenu doc={reportDoc} />
+          {session?.isStaff && (
+            <Button
+              size="sm"
+              variant="outline"
+              render={
+                <Link href={`/gyms/${gym.id}/edit`}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </Link>
+              }
+            />
+          )}
+        </div>
       </header>
 
       <div className="grid gap-6 md:grid-cols-2">

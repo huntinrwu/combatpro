@@ -25,6 +25,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import type { Fighter, Gym } from "@/lib/db/types";
 import { SPORTS } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
+import { fighterRosterColumns } from "./_lib/fighter-exports";
 
 const VIEWS = ["list", "card", "grid", "compact", "kanban", "gallery"] as const;
 
@@ -136,6 +139,33 @@ export default async function FightersListPage({
   const sections = groupFighters(list, group, gymMap);
   const gymOptions = [...gymMap.entries()].sort((a, b) => a[1].localeCompare(b[1]));
 
+  // The fighters on screen, in the order shown: filtered, sorted, and when
+  // grouped, group by group with the group named in a first column.
+  const rosterDoc: ExportDoc = {
+    title: "Fighter roster",
+    subtitle: filtered
+      ? `${list.length} of ${all.length} fighters (filtered)`
+      : `${all.length} fighters`,
+    filename: "fighter-roster",
+    sections: [
+      tableSection(
+        undefined,
+        sections.flatMap((s) => s.fighters.map((f) => ({ ...f, group: s.title }))),
+        {
+          ...(group !== "none"
+            ? {
+                "Group": (f: FighterRow & { group: string }) =>
+                  f.group.charAt(0).toUpperCase() + f.group.slice(1),
+              }
+            : {}),
+          ...fighterRosterColumns<FighterRow & { group: string }>(),
+          "Gym": (f) => gymName(f, gymMap),
+        },
+        "No fighters match those filters.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -148,6 +178,7 @@ export default async function FightersListPage({
         <div className="flex items-center gap-2">
           <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
+          {all.length > 0 && <DownloadMenu doc={rosterDoc} />}
           <Button
             render={
               <Link href="/fighters/new">

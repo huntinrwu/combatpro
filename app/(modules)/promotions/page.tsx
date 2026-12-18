@@ -8,6 +8,8 @@ import { visibleIds } from "@/lib/auth/event-scope";
 import { PromotionReviewButtons } from "./_components/promotion-review-buttons";
 import { ZERO_COUNTS, countEventsBy, type EventCounts as Counts } from "@/app/_components/event-counts";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -152,6 +154,43 @@ export default async function PromotionsListPage({
 
   const anyFilter = Boolean(q || state || scope);
 
+  // The download holds the promotions as filtered and sorted on screen; the
+  // pending queue only for staff, who are the only ones shown it.
+  const exportDoc: ExportDoc = {
+    title: "Promotions",
+    subtitle: anyFilter ? `Showing ${list.length} of ${approved.length} (filtered)` : undefined,
+    filename: "promotions",
+    sections: [
+      tableSection(
+        session?.isStaff && pending.length > 0 ? "Approved promotions" : undefined,
+        list,
+        {
+          "Promotion": (p) => p.name,
+          "Abbreviation": (p) => p.abbreviation,
+          "Scope": (p) => p.scope,
+          "Sports": (p) => p.sports.join(", "),
+          "City": (p) => p.city,
+          "State": (p) => p.home_state,
+          "On CombatPro": (p) => Boolean(p.tenant_org_id),
+          "Upcoming events": (p) => (eventCounts.get(p.id) ?? ZERO_COUNTS).upcoming,
+          "Total events": (p) => (eventCounts.get(p.id) ?? ZERO_COUNTS).total,
+        },
+        anyFilter ? "No promotions match those filters." : "No approved promotions yet.",
+      ),
+      ...(session?.isStaff && pending.length > 0
+        ? [
+            tableSection("Pending review", pending, {
+              "Promotion": (p) => p.name,
+              "Abbreviation": (p) => p.abbreviation,
+              "Submitted by": (p) => p.submitted_by_email ?? "unknown",
+              "Submitted": (p) => (p.submitted_at ? new Date(p.submitted_at).toLocaleDateString("en-US") : ""),
+              "Sports": (p) => p.sports.join(", "),
+            }),
+          ]
+        : []),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -165,6 +204,7 @@ export default async function PromotionsListPage({
         <div className="flex items-center gap-2">
           <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
+          <DownloadMenu doc={exportDoc} size="default" />
           <Button
             variant="outline"
             render={

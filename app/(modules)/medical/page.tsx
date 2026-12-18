@@ -19,6 +19,8 @@ import { fmtDateShort } from "@/lib/format-utils";
 import { pickSort, type SortOption } from "@/lib/sort";
 import { CLEARANCE_STATUS_META as STATUS_META } from "@/lib/ui-config";
 import { requireModuleAccess } from "@/lib/auth/session";
+import { DownloadMenu } from "@/components/download-menu";
+import { fieldsSection, tableSection, type ExportCell, type ExportDoc } from "@/lib/export/types";
 
 type FighterRow = Pick<Fighter, "id" | "full_name" | "primary_sport">;
 
@@ -103,6 +105,46 @@ export default async function MedicalPage({
   const totals: Record<ClearanceStatus, number> = { active: 0, expiring: 0, expired: 0, missing: 0 };
   for (const r of rows) totals[r.summary.worstStatus]++;
 
+  // The dashboard as shown: one row per fighter in the current order, with
+  // the status of each clearance and the next expiry. Nothing from the
+  // records themselves (physician, facility, notes) is loaded here.
+  type Row = (typeof rows)[number];
+  const kindColumns: { [header: string]: (r: Row) => ExportCell } = {};
+  for (const k of MEDICAL_RECORD_KINDS) {
+    kindColumns[k.label] = (r) => {
+      const status = r.summary.perKind.find((p) => p.kind === k.value)?.status;
+      return status ? STATUS_META[status].label : "";
+    };
+  }
+  const medicalDoc: ExportDoc = {
+    title: "Medical clearances",
+    subtitle: `${rows.length} fighter${rows.length === 1 ? "" : "s"}`,
+    filename: "medical-clearances",
+    sections: [
+      ...fieldsSection("Summary", [
+        ["Expired", totals.expired],
+        ["Missing docs", totals.missing],
+        ["Expiring", totals.expiring],
+        ["All-clear", totals.active],
+      ]),
+      tableSection("Fighters", rows, {
+        "Fighter": (r) => r.fighter.full_name,
+        "Sport": (r) =>
+          r.fighter.primary_sport.charAt(0).toUpperCase() + r.fighter.primary_sport.slice(1),
+        "Overall status": (r) => STATUS_META[r.summary.worstStatus].label,
+        ...kindColumns,
+        "Next expiry": (r) =>
+          r.soonestExpiry?.expires_on ? fmtDateShort(r.soonestExpiry.expires_on) : "No records yet",
+        "Next to expire": (r) =>
+          r.soonestExpiry
+            ? MEDICAL_RECORD_KINDS.find((k) => k.value === r.soonestExpiry!.kind)?.label
+            : null,
+        "Days left": (r) =>
+          r.soonestExpiry?.expires_on ? daysUntil(r.soonestExpiry.expires_on) : null,
+      }),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6">
@@ -139,8 +181,9 @@ export default async function MedicalPage({
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Fighters ({rows.length})</CardTitle>
-            <CardAction>
+            <CardAction className="flex items-center gap-2">
               <SortControl {...sort.control} />
+              <DownloadMenu doc={medicalDoc} />
             </CardAction>
           </CardHeader>
           <CardContent className="p-0">

@@ -21,6 +21,9 @@ import {
   type OfficialRole,
 } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
+import { DownloadMenu } from "@/components/download-menu";
+import { fmtDateShort } from "@/lib/format-utils";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 
 const VIEWS = ["list", "card", "grid", "compact", "kanban"] as const;
 
@@ -131,6 +134,32 @@ export default async function OfficialsListPage({
 
   const anyFilter = Boolean(q || role || sport || state || status);
 
+  // The officials on screen, filtered and sorted as shown. Notes are loaded
+  // for the search box only and never shown here, so they stay out.
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const officialsDoc: ExportDoc = {
+    title: "Officials",
+    subtitle: `${filtered.length} official${filtered.length === 1 ? "" : "s"}${anyFilter ? " (filtered)" : ""}`,
+    filename: "officials",
+    sections: [
+      tableSection(
+        undefined,
+        filtered,
+        {
+          "Name": (o) => o.full_name,
+          "Roles": (o) => o.roles.map(cap).join(", "),
+          "Sports": (o) => o.sports.map(cap).join(", "),
+          "Home state": (o) => o.home_state,
+          "Active since": (o) => (o.active_since ? fmtDateShort(o.active_since) : null),
+          "Years active": (o) => activeFor(o.active_since),
+          "Certifications": (o) => o.certifications.join(", "),
+          "Status": (o) => (o.is_active ? "Active" : "Inactive"),
+        },
+        "No officials match those filters.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -143,6 +172,7 @@ export default async function OfficialsListPage({
         <div className="flex items-center gap-2">
           <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
+          {filtered.length > 0 && <DownloadMenu doc={officialsDoc} />}
           <Button
             render={
               <Link href="/officials/new">

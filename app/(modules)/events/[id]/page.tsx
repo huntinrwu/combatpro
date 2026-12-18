@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { Clock, Plus, Swords } from "lucide-react";
 
 import { loadEventDetail } from "./_lib/event-detail";
+import { fightCardDoc } from "./_lib/event-exports";
+import { DownloadMenu } from "@/components/download-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,7 +47,8 @@ export default async function EventBoutsTabPage({
     <Card collapsible={false}>
       <CardHeader>
         <CardTitle className="text-base">Fight card ({bouts.length})</CardTitle>
-        <CardAction>
+        <CardAction className="flex items-center gap-2">
+          <DownloadMenu doc={fightCardDoc(detail)} />
           <Button
             size="sm"
             render={

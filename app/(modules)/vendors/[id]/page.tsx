@@ -16,6 +16,14 @@ import { ToastedForm } from "@/components/forms/toasted-form";
 import { db } from "@/lib/db/client";
 import { fmtDateShort } from "@/lib/format-utils";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { fileSlug } from "@/app/api/_lib/slug";
+import {
+  fieldsSection,
+  tableSection,
+  textSection,
+  type ExportDoc,
+} from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LedgerList, LedgerRow } from "@/components/ui/ledger-list";
@@ -127,6 +135,69 @@ export default async function VendorDetailPage({
     .map(([sub, amt]) => ({ label: sub, amount: amt }))
     .sort((a, b) => b.amount - a.amount);
 
+  // Built from `entries`, which the query already limits to the events whose
+  // money this viewer may see.
+  const breakdownColumns = {
+    "Amount ($)": (r: { label: string; amount: number }) => r.amount,
+  };
+  const exportDoc: ExportDoc = {
+    title: `Vendor report — ${vendor.name}`,
+    subtitle: `${entries.length} entries · ${eventIds.length} events`,
+    filename: `vendor-report-${fileSlug(vendor.name)}`,
+    sections: [
+      ...fieldsSection("Details", [
+        ["Name", vendor.name],
+        ["Default category", vendor.default_category],
+        ["Contact", vendor.contact_name],
+        ["Phone", vendor.contact_phone],
+        ["Email", vendor.contact_email],
+        ["Website", vendor.website],
+        ["Address", vendor.address],
+      ]),
+      ...textSection("Notes", vendor.notes),
+      ...fieldsSection("Summary", [
+        ["Total spend", fmtMoney(totalSpend)],
+        ["Entries", entries.length],
+        ["Events", eventIds.length],
+        ["First paid", firstPaid && lastPaid ? fmtDateShort(firstPaid) : null],
+        ["Last paid", lastPaid ? fmtDateShort(lastPaid) : null],
+        ["Average per entry", entries.length ? fmtMoney(totalSpend / entries.length) : null],
+      ]),
+      ...(methodRows.length > 0
+        ? [
+            tableSection("By payment method", methodRows, {
+              "Payment method": (r) => r.label,
+              ...breakdownColumns,
+            }),
+          ]
+        : []),
+      ...(subRows.length > 0
+        ? [
+            tableSection("By subcategory", subRows, {
+              "Subcategory": (r) => r.label,
+              ...breakdownColumns,
+            }),
+          ]
+        : []),
+      tableSection(
+        "Payment history",
+        entryList,
+        {
+          "Description": (e) => e.label,
+          "Subcategory": (e) => e.subcategory,
+          "Payment method": (e) => paymentMethodLabel(e.payment_method),
+          "Event": (e) => e.event?.name,
+          "Event date": (e) => (e.event ? fmtDateShort(e.event.event_date) : ""),
+          "Date paid": (e) => (e.received_at ? fmtDateShort(e.received_at) : ""),
+          "Reference": (e) => e.reference,
+          "Notes": (e) => e.notes,
+          "Amount ($)": (e) => num(e.amount),
+        },
+        "No expenses tagged to this vendor yet.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -152,6 +223,7 @@ export default async function VendorDetailPage({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <DownloadMenu doc={exportDoc} />
           <ToastedForm action={deleteVendor} confirm="Delete this vendor? This can&apos;t be undone." successMessage="Vendor deleted">
             <input type="hidden" name="id" value={vendor.id} />
             <Button

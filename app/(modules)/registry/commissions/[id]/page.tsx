@@ -6,6 +6,14 @@ import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { canView } from "@/lib/auth/event-scope";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { fileSlug } from "@/app/api/_lib/slug";
+import {
+  fieldsSection,
+  tableSection,
+  textSection,
+  type ExportDoc,
+} from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SortControl } from "@/components/sort-control";
@@ -70,6 +78,36 @@ export default async function CommissionDetailPage({
   const ruleSort = pickSort(sp.sort, ruleSorts);
   const ruleList = ruleSort.apply(rules);
 
+  const exportDoc: ExportDoc = {
+    title: `Commission report — ${commission.name}`,
+    subtitle: [commission.abbreviation, commission.jurisdiction, commission.state]
+      .filter(Boolean)
+      .join(" · "),
+    filename: `commission-report-${fileSlug(commission.name)}`,
+    sections: [
+      ...fieldsSection("Details", [
+        ["Name", commission.name],
+        ["Abbreviation", commission.abbreviation],
+        ["Jurisdiction", commission.jurisdiction],
+        ["State", commission.state],
+        ["Website", commission.website],
+      ]),
+      ...textSection("Notes", commission.notes),
+      tableSection(
+        "Rulesets",
+        ruleList,
+        {
+          "Sport": (r) => r.sport,
+          "Ruleset": (r) => r.name,
+          "Default": (r) => r.is_default,
+          "Rounds": (r) => r.rounds_championship ?? r.rounds_non_championship,
+          "Round length (min)": (r) => r.round_length_minutes,
+        },
+        "No rulesets yet for this commission.",
+      ),
+    ],
+  };
+
   return (
     <>
       <Link
@@ -112,18 +150,21 @@ export default async function CommissionDetailPage({
             )}
           </div>
         </div>
-        {session?.isStaff && (
-          <Button
-            size="sm"
-            variant="outline"
-            render={
-              <Link href={`/registry/commissions/${commission.id}/edit`}>
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </Link>
-            }
-          />
-        )}
+        <div className="flex items-center gap-2">
+          <DownloadMenu doc={exportDoc} />
+          {session?.isStaff && (
+            <Button
+              size="sm"
+              variant="outline"
+              render={
+                <Link href={`/registry/commissions/${commission.id}/edit`}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </Link>
+              }
+            />
+          )}
+        </div>
       </header>
 
       {commission.notes && (

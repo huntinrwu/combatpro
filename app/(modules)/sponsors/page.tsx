@@ -6,6 +6,8 @@ import { deleteSponsor } from "./actions";
 import { db } from "@/lib/db/client";
 import { getSessionUser, requireModuleAccess } from "@/lib/auth/session";
 import { Badge } from "@/components/ui/badge";
+import { DownloadMenu } from "@/components/download-menu";
+import { tableSection, type ExportDoc } from "@/lib/export/types";
 import { Button } from "@/components/ui/button";
 import { SortControl } from "@/components/sort-control";
 import { ViewSwitcher } from "@/components/view-switcher";
@@ -142,6 +144,39 @@ export default async function SponsorsListPage({
   const sort = pickSort(rawSort, sorts);
   const list = sort.apply((sponsors ?? []) as SponsorRow[]);
 
+  // Amounts follow the same rule as the screen: blank unless the viewer may
+  // see at least one of the sponsor's deals, and then only those deals.
+  const exportDoc: ExportDoc = {
+    title: "Sponsors",
+    subtitle: "Contracted and paid totals only include events you promote.",
+    filename: "sponsors",
+    sections: [
+      tableSection(
+        undefined,
+        list,
+        {
+          "Sponsor": (s) => s.name,
+          "Website": (s) => s.website,
+          "Contact": (s) => s.contact_name || s.contact_email,
+          "Top tier": (s) => {
+            const tier = summary.get(s.id)?.topTier;
+            return tier ? sponsorTierLabel(tier) : null;
+          },
+          "Events": (s) => summary.get(s.id)?.events.size ?? 0,
+          "Contracted ($)": (s) => {
+            const stats = summary.get(s.id);
+            return stats?.amountsVisible ? stats.contracted : null;
+          },
+          "Paid ($)": (s) => {
+            const stats = summary.get(s.id);
+            return stats?.amountsVisible ? stats.paid : null;
+          },
+        },
+        "No sponsors yet.",
+      ),
+    ],
+  };
+
   return (
     <>
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
@@ -164,6 +199,7 @@ export default async function SponsorsListPage({
         <div className="flex items-center gap-2">
           <SortControl {...sort.control} />
           <ViewSwitcher views={[...VIEWS]} current={view} />
+          <DownloadMenu doc={exportDoc} size="default" />
           <Button
             render={
               <Link href="/sponsors/new">
