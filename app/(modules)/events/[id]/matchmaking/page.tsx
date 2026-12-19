@@ -1,5 +1,8 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Settings2, Swords } from "lucide-react";
+import { ListChecks, Settings2, Swords } from "lucide-react";
+
+import { BoutManageButtons } from "../bouts/_components/bout-manage-buttons";
 
 import { saveMatchmakingSettings } from "../fighters/actions";
 import { loadEventDetail } from "../_lib/event-detail";
@@ -14,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DownloadMenu } from "@/components/download-menu";
 import { fieldsSection, tableSection } from "@/lib/export/types";
-import { eventDoc, fightCardDoc, fightCardSection } from "../_lib/event-exports";
+import { boutResultText, eventDoc, fightCardDoc, fightCardSection } from "../_lib/event-exports";
 import { FormField } from "@/components/form-field";
 import { ToastedForm } from "@/components/forms/toasted-form";
 import { Input } from "@/components/ui/input";
@@ -122,6 +125,8 @@ export default async function EventMatchmakingPage({
     });
 
   const available = active.filter((c) => !onCard.has(c.fighterId));
+  const name = (fighterId: string | null) =>
+    (fighterId ? detail.fighterMap.get(fighterId)?.full_name : null) ?? "TBD";
 
   const openFighters = [...available].sort(
     (a, b) => (a.sortLbs ?? Infinity) - (b.sortLbs ?? Infinity) || a.name.localeCompare(b.name),
@@ -183,12 +188,78 @@ export default async function EventMatchmakingPage({
             </CardHeader>
             <CardContent>
               <MatchBoard
+                // A recalled bout comes back as a pairing on the saved board:
+                // start the board again from it.
+                key={bouts.map((b) => b.id).join()}
                 eventId={event.id}
                 candidates={available}
                 settings={settings}
                 canEdit={canEdit}
                 savedBoard={parseBoard((event.matchmaking as { board?: unknown } | null)?.board)}
               />
+            </CardContent>
+          </Card>
+
+          <Card collapsible={false} className="mt-6">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ListChecks className="h-4 w-4" />
+                Bouts made ({bouts.length})
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {bouts.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No bouts yet. Press Create bout on a pairing above and it shows up here, where
+                  you can open it, edit it, or recall it to match the fighters again.
+                </p>
+              ) : (
+                <ul className="divide-y divide-border">
+                  {bouts.map((b, i) => {
+                    const red = name(b.red_corner_fighter_id);
+                    const blue = name(b.blue_corner_fighter_id);
+                    const result = boutResultText(b, red, blue);
+                    return (
+                      <li key={b.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+                        <Link
+                          href={`/events/${event.id}/bouts/${b.id}`}
+                          className="min-w-0 flex-1 hover:underline"
+                        >
+                          <div className="truncate text-sm font-medium">
+                            <span className="mr-2 font-mono text-xs text-muted-foreground">
+                              {b.bout_order ?? i + 1}
+                            </span>
+                            {red} <span className="text-muted-foreground">vs</span> {blue}
+                          </div>
+                          <div className="truncate text-xs text-muted-foreground">
+                            {[
+                              b.weight_class,
+                              b.contracted_weight_lbs != null ? `${b.contracted_weight_lbs} lbs` : null,
+                              b.bout_class === "pro" ? "Pro" : "Amateur",
+                              b.rounds ? `${b.rounds} × ${b.round_length_minutes ?? 3}m` : null,
+                              b.scheduled_start_time,
+                              event.current_bout_id === b.id ? "Live" : null,
+                              result || null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </div>
+                        </Link>
+                        {canEdit && (
+                          <div className="flex items-center gap-2">
+                            <BoutManageButtons
+                              eventId={event.id}
+                              boutId={b.id}
+                              matchup={`${red} vs ${blue}`}
+                              hasResult={Boolean(b.result)}
+                            />
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </CardContent>
           </Card>
         </div>
