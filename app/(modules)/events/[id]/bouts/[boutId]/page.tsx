@@ -61,7 +61,8 @@ import {
   type Ruleset,
 } from "@/lib/db/types";
 import { requireModuleAccess } from "@/lib/auth/session";
-import { canSeeEventMoney } from "@/lib/auth/roles";
+import { canEditEvent, canSeeEventMoney } from "@/lib/auth/roles";
+import { BoutManageButtons } from "../_components/bout-manage-buttons";
 
 type RosterRow = Pick<EventOfficial, "id" | "official_id" | "event_role"> & {
   official: Pick<Official, "full_name"> | null;
@@ -402,7 +403,17 @@ export default async function BoutDetailPage({
           >
             {bout.bout_class === "pro" ? "Pro" : "Amateur"}
           </Badge>
-          <DownloadMenu doc={boutReportDoc} label="Bout report" className="ml-auto" />
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {canEditEvent(event, viewer) && (
+              <BoutManageButtons
+                eventId={event.id}
+                boutId={bout.id}
+                matchup={`${red?.full_name ?? "TBD"} vs ${blue?.full_name ?? "TBD"}`}
+                hasResult={isDone}
+              />
+            )}
+            <DownloadMenu doc={boutReportDoc} label="Bout report" />
+          </div>
         </div>
       </header>
 

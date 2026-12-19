@@ -344,6 +344,47 @@ export function notifyBoutMade(
   });
 }
 
+// A bout was recalled, or a fighter was taken off one. Each entry is a
+// fighter who lost their bout and who they were going to fight.
+export function notifyBoutOff(
+  actor: Actor,
+  eventId: string,
+  off: { fighterId: string | null; opponentId: string | null }[],
+) {
+  const pairs = off.filter((p): p is { fighterId: string; opponentId: string | null } =>
+    Boolean(p.fighterId),
+  );
+  if (pairs.length === 0) return;
+  later("bout-off", async () => {
+    const [event, fighters] = await Promise.all([
+      eventInfo(eventId),
+      loadFighters(pairs.flatMap((p) => [p.fighterId, p.opponentId])),
+    ]);
+    if (!event) return;
+    const byId = new Map(fighters.map((f) => [f.id, f]));
+    const to = new Map<string, Note>();
+    for (const p of pairs) {
+      const f = byId.get(p.fighterId);
+      if (!f) continue;
+      const vs = p.opponentId ? byId.get(p.opponentId)?.full_name ?? null : null;
+      const against = vs ? ` against ${vs}` : "";
+      const base = { kind: "bout_off", href: event.href, eventId, body: fmtDateShort(event.event_date) };
+      merge(
+        to,
+        await forFighters(
+          [f],
+          () => ({ ...base, title: `Your bout${against} at ${event.name} has been called off` }),
+          () => ({
+            ...base,
+            title: `${f.full_name}'s bout${against} at ${event.name} has been called off`,
+          }),
+        ),
+      );
+    }
+    await deliver(to, actor);
+  });
+}
+
 const RESULT_PHRASE: Record<string, string> = {
   draw: "ended in a draw",
   no_contest: "was ruled a no contest",

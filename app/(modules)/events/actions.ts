@@ -1,6 +1,7 @@
 "use server";
 
-import { notifyBoutMade, notifyEventEdited } from "@/lib/notify";
+import { notifyBoutMade, notifyBoutOff, notifyEventEdited } from "@/lib/notify";
+import { parseBoard } from "@/lib/matchmaking";
 import { UserError } from "@/lib/user-error";
 import { copyWeighInsToBouts } from "@/lib/db/roster-weigh-in";
 import { revalidatePath } from "next/cache";
@@ -14,6 +15,7 @@ import { canEditEvent } from "@/lib/auth/roles";
 import {
   EVENT_TYPES,
   makeEventSlug,
+  type Bout,
   type BoutClass,
   type EventRow,
   type EventStatus,
@@ -186,23 +188,15 @@ export async function setBoutScoring(formData: FormData) {
   revalidatePath(`/scoring/${bout_id}/display`);
 }
 
-export async function createBout(formData: FormData) {
-  const { user } = await requireEventEditor(formData.get("event_id")?.toString() ?? "");
-  const event_id = formData.get("event_id")?.toString();
-  const sport = formData.get("sport")?.toString().trim();
-
-  if (!event_id || !sport) {
-    throw new UserError("Event and sport are required.");
-  }
-
+// The bout fields the add and edit forms share.
+function boutFieldsFrom(formData: FormData, sport: string) {
   const contracted_weight_lbs = toNum(formData.get("contracted_weight_lbs"));
   const submittedWeightClass = orNull(formData.get("weight_class"));
   const weight_class =
     submittedWeightClass ??
     (contracted_weight_lbs != null ? weightClassFor(sport, contracted_weight_lbs) : null);
 
-  const payload = {
-    event_id,
+  const fields = {
     sport,
     bout_order: toInt(formData.get("bout_order")),
     weight_class,
@@ -219,36 +213,247 @@ export async function createBout(formData: FormData) {
     notes: orNull(formData.get("notes")),
   };
 
-  if (
-    payload.red_corner_fighter_id &&
-    payload.red_corner_fighter_id === payload.blue_corner_fighter_id
-  ) {
+  if (fields.red_corner_fighter_id && fields.red_corner_fighter_id === fields.blue_corner_fighter_id) {
     throw new UserError("Red and blue corner cannot be the same fighter.");
   }
+  return fields;
+}
 
-  const supabase = db();
-  const { error } = await supabase.from("bouts").insert(payload);
+// Anyone matched on the card belongs on the event roster, and a fighter who
+// has already weighed in keeps that weigh-in on the bout. Best-effort: a
+// roster hiccup must not undo a bout that was just saved.
+async function putCornersOnRoster(event_id: string, fighterIds: (string | null)[]) {
+  const corners = fighterIds.filter((v): v is string => Boolean(v));
+  if (corners.length === 0) return;
+  const { error } = await db().from("event_fighters").upsert(
+    corners.map((fighter_id) => ({ event_id, fighter_id })),
+    { onConflict: "event_id,fighter_id", ignoreDuplicates: true },
+  );
+  if (error) console.error("[event_fighters]", error.code, error.message);
+  await copyWeighInsToBouts(event_id, corners);
+}
+
+function revalidateCard(event_id: string) {
+  revalidatePath(`/events/${event_id}`);
+  revalidatePath(`/events/${event_id}/matchmaking`);
+}
+
+export async function createBout(formData: FormData) {
+  const { user } = await requireEventEditor(formData.get("event_id")?.toString() ?? "");
+  const event_id = formData.get("event_id")?.toString();
+  const sport = formData.get("sport")?.toString().trim();
+
+  if (!event_id || !sport) {
+    throw new UserError("Event and sport are required.");
+  }
+
+  const payload = { event_id, ...boutFieldsFrom(formData, sport) };
+  const { error } = await db().from("bouts").insert(payload);
 
   if (error) dbErr(error);
   notifyBoutMade(user.id, event_id, payload.red_corner_fighter_id, payload.blue_corner_fighter_id);
+  await putCornersOnRoster(event_id, [payload.red_corner_fighter_id, payload.blue_corner_fighter_id]);
 
-  // Anyone matched on the card belongs on the event roster. Best-effort: a
-  // roster hiccup must not undo a bout that was just created.
-  const corners = [payload.red_corner_fighter_id, payload.blue_corner_fighter_id].filter(
-    (v): v is string => Boolean(v),
+  revalidateCard(event_id);
+  redirect(`/events/${event_id}`);
+}
+
+type BoutCornersRow = Pick<
+  Bout,
+  | "id"
+  | "sport"
+  | "weight_class"
+  | "bout_class"
+  | "red_corner_fighter_id"
+  | "blue_corner_fighter_id"
+  | "result"
+>;
+
+async function loadBoutCorners(event_id: string, bout_id: string): Promise<BoutCornersRow> {
+  const { data } = await db()
+    .from("bouts")
+    .select("id, sport, weight_class, bout_class, red_corner_fighter_id, blue_corner_fighter_id, result")
+    .eq("id", bout_id)
+    .eq("event_id", event_id)
+    .maybeSingle<BoutCornersRow>();
+  if (!data) throw new UserError("Bout not found.");
+  return data;
+}
+
+// Change a bout after it has been made. Once a result is declared, the
+// fighters, sport, class and weight class are locked (they are in the
+// fighters' records); everything else can still be changed.
+export async function updateBout(formData: FormData) {
+  const event_id = formData.get("event_id")?.toString() ?? "";
+  const bout_id = formData.get("bout_id")?.toString() ?? "";
+  const { user } = await requireEventEditor(event_id);
+  if (!bout_id) throw new UserError("Bout is required.");
+
+  const supabase = db();
+  const existing = await loadBoutCorners(event_id, bout_id);
+  const locked = Boolean(existing.result);
+  const sport = locked ? existing.sport : formData.get("sport")?.toString().trim();
+  if (!sport) throw new UserError("Sport is required.");
+
+  const fields = boutFieldsFrom(formData, sport);
+  const payload = locked
+    ? {
+        ...fields,
+        weight_class: existing.weight_class,
+        bout_class: existing.bout_class,
+        red_corner_fighter_id: existing.red_corner_fighter_id,
+        blue_corner_fighter_id: existing.blue_corner_fighter_id,
+      }
+    : fields;
+
+  // A corner with a different fighter in it starts clean: the check-in,
+  // cornermen and purse there belonged to the fighter who left.
+  const changed = (["red", "blue"] as const).filter(
+    (c) => existing[`${c}_corner_fighter_id`] !== payload[`${c}_corner_fighter_id`],
   );
-  if (corners.length > 0) {
-    const { error: rosterErr } = await supabase.from("event_fighters").upsert(
-      corners.map((fighter_id) => ({ event_id, fighter_id })),
-      { onConflict: "event_id,fighter_id", ignoreDuplicates: true },
-    );
-    if (rosterErr) console.error("[event_fighters]", rosterErr.code, rosterErr.message);
-    // A fighter who has already weighed in keeps that weigh-in on the new bout.
-    await copyWeighInsToBouts(event_id, corners);
+  if (changed.length > 0) {
+    const [{ data: cards }, { data: paid }] = await Promise.all([
+      supabase.from("bout_scorecards").select("id").eq("bout_id", bout_id).limit(1),
+      supabase
+        .from("bout_purses")
+        .select("corner")
+        .eq("bout_id", bout_id)
+        .in("corner", changed)
+        .not("paid_at", "is", null)
+        .limit(1),
+    ]);
+    if (cards && cards.length > 0) {
+      throw new UserError("Judges have already scored this bout, so its fighters can't be changed.");
+    }
+    if (paid && paid.length > 0) {
+      throw new UserError("That corner's purse is marked paid. Unmark it before changing the fighter.");
+    }
   }
 
-  revalidatePath(`/events/${event_id}`);
-  redirect(`/events/${event_id}`);
+  const { error } = await supabase
+    .from("bouts")
+    .update(payload)
+    .eq("id", bout_id)
+    .eq("event_id", event_id);
+  if (error) dbErr(error);
+
+  if (changed.length > 0) {
+    await Promise.all(
+      ["bout_fighter_checks", "bout_cornermen", "bout_purses"].map((table) =>
+        supabase.from(table).delete().eq("bout_id", bout_id).in("corner", changed),
+      ),
+    );
+    await putCornersOnRoster(event_id, [payload.red_corner_fighter_id, payload.blue_corner_fighter_id]);
+
+    const now = [payload.red_corner_fighter_id, payload.blue_corner_fighter_id];
+    notifyBoutOff(
+      user.id,
+      event_id,
+      (["red", "blue"] as const)
+        .filter((c) => !now.includes(existing[`${c}_corner_fighter_id`]))
+        .map((c) => ({
+          fighterId: existing[`${c}_corner_fighter_id`],
+          opponentId: existing[`${c === "red" ? "blue" : "red"}_corner_fighter_id`],
+        })),
+    );
+    // Not when the same two only swapped corners.
+    const before = [existing.red_corner_fighter_id, existing.blue_corner_fighter_id];
+    if (now.some((id) => id && !before.includes(id))) {
+      notifyBoutMade(user.id, event_id, now[0], now[1]);
+    }
+  }
+
+  revalidateCard(event_id);
+  revalidatePath(`/events/${event_id}/bouts/${bout_id}`);
+  redirect(`/events/${event_id}/bouts/${bout_id}`);
+}
+
+// Undo a bout: take it off the card and put both fighters back on the
+// matchmaking board, still paired, so they can be matched again. Everything
+// recorded on the bout itself goes with it. The fighters' weigh-ins stay:
+// those live on the roster.
+export async function recallBout(formData: FormData) {
+  const event_id = formData.get("event_id")?.toString() ?? "";
+  const bout_id = formData.get("bout_id")?.toString() ?? "";
+  const { user } = await requireEventEditor(event_id);
+  if (!bout_id) throw new UserError("Bout is required.");
+
+  const supabase = db();
+  const bout = await loadBoutCorners(event_id, bout_id);
+  const [{ data: event }, { data: paid }] = await Promise.all([
+    supabase
+      .from("events")
+      .select("current_bout_id, matchmaking")
+      .eq("id", event_id)
+      .maybeSingle<{ current_bout_id: string | null; matchmaking: unknown }>(),
+    supabase
+      .from("bout_purses")
+      .select("corner")
+      .eq("bout_id", bout_id)
+      .not("paid_at", "is", null)
+      .limit(1),
+  ]);
+  if (bout.result) {
+    throw new UserError("This bout has a result. Clear the result before recalling it.");
+  }
+  if (event?.current_bout_id === bout_id) {
+    throw new UserError("This bout is live. Clear live before recalling it.");
+  }
+  if (paid && paid.length > 0) {
+    throw new UserError("A purse on this bout is marked paid. Unmark it before recalling the bout.");
+  }
+
+  const { error } = await supabase.from("bouts").delete().eq("id", bout_id).eq("event_id", event_id);
+  if (error) dbErr(error);
+
+  // Back on a saved board as a pairing. Without a saved board the two simply
+  // show up among the fighters who need an opponent.
+  const corners = [bout.red_corner_fighter_id, bout.blue_corner_fighter_id];
+  const mm =
+    event?.matchmaking && typeof event.matchmaking === "object"
+      ? (event.matchmaking as Record<string, unknown>)
+      : {};
+  const board = parseBoard(mm.board);
+  if (board && corners.every(Boolean)) {
+    const { data: entries } = await supabase
+      .from("event_fighters")
+      .select("id, fighter_id")
+      .eq("event_id", event_id)
+      .in("fighter_id", corners as string[]);
+    const entryOf = (fighterId: string | null) =>
+      ((entries ?? []) as { id: string; fighter_id: string }[]).find((e) => e.fighter_id === fighterId)?.id;
+    const red = entryOf(corners[0]);
+    const blue = entryOf(corners[1]);
+    if (red && blue) {
+      const keep = (id: string | null) => (id === red || id === blue ? null : id);
+      const { error: boardErr } = await supabase
+        .from("events")
+        .update({
+          matchmaking: {
+            ...mm,
+            board: {
+              ...board,
+              pairs: [
+                [red, blue],
+                ...board.pairs.map((p) => [keep(p[0]), keep(p[1])]).filter((p) => p[0] || p[1]),
+              ],
+              bench: board.bench.filter((id) => id !== red && id !== blue),
+            },
+          },
+        })
+        .eq("id", event_id);
+      if (boardErr) console.error("[recall board]", boardErr.code, boardErr.message);
+    }
+  }
+
+  notifyBoutOff(user.id, event_id, [
+    { fighterId: corners[0], opponentId: corners[1] },
+    { fighterId: corners[1], opponentId: corners[0] },
+  ]);
+
+  revalidateCard(event_id);
+  revalidatePath(`/events/${event_id}/run-of-show`);
+  redirect(`/events/${event_id}/matchmaking`);
 }
 
 export async function setCurrentBout(formData: FormData) {
